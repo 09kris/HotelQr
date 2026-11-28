@@ -122,14 +122,6 @@ router.post('/', async (req, res, next) => {
       inTransaction = false;
       return res.status(409).json({ error: 'Table session expired. Reload the menu to continue.' });
     }
-    if (session.status !== 'active') {
-      await client.query('ROLLBACK');
-      inTransaction = false;
-      return res.status(423).json({
-        error: 'This table session is being billed. New orders are temporarily paused.',
-        sessionStatus: session.status,
-      });
-    }
 
     const menuItemIds = [...new Set(payload.items.map((i) => i.menuItemId))];
     const menuRes = await client.query(
@@ -229,80 +221,6 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-const requestBillSchema = z.object({
-  hotelId: z.string().uuid(),
-});
-
-// POST /api/orders/sessions/:id/request-bill — public customer request
-router.post('/sessions/:id/request-bill', async (req, res, next) => {
-  let client;
-  let inTransaction = false;
-  try {
-    assertValidUuid(req.params.id, 'sessionId');
-    const { hotelId } = requestBillSchema.parse(req.body);
-    client = await getPool().connect();
-    await client.query('BEGIN');
-    inTransaction = true;
-
-    const sessionRes = await client.query(
-      'SELECT * FROM table_sessions WHERE hotel_id = $1 AND id = $2 FOR UPDATE',
-      [hotelId, req.params.id]
-    );
-    const session = sessionRes.rows[0];
-    if (!session) {
-      await client.query('ROLLBACK');
-      inTransaction = false;
-      return res.status(404).json({ error: 'Table session not found' });
-    }
-    if (session.status !== 'active') {
-      await client.query('ROLLBACK');
-      inTransaction = false;
-      return res.status(409).json({
-        error: 'This table session has already been sent for billing.',
-        sessionStatus: session.status,
-      });
-    }
-
-    const ordersRes = await client.query(
-      'SELECT * FROM orders WHERE hotel_id = $1 AND session_id = $2 ORDER BY created_at ASC',
-      [hotelId, session.id]
-    );
-    if (ordersRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      inTransaction = false;
-      return res.status(409).json({ error: 'Add an order before requesting the bill.' });
-    }
-
-    const updatedRes = await client.query(
-      `UPDATE table_sessions
-       SET status = 'bill_requested', bill_requested_at = NOW(), updated_at = NOW()
-       WHERE hotel_id = $1 AND id = $2
-       RETURNING *`,
-      [hotelId, session.id]
-    );
-    await client.query('COMMIT');
-    inTransaction = false;
-
-    const updatedSession = mapTableSession(updatedRes.rows[0]);
-    emitSessionUpdated(hotelId, updatedSession);
-    return res.json({
-      session: updatedSession,
-      orders: ordersRes.rows.map(mapOrder),
-    });
-  } catch (err) {
-    if (client && inTransaction) {
-      try {
-        await client.query('ROLLBACK');
-      } catch (rollbackError) {
-        console.error('Failed to roll back bill request:', rollbackError);
-      }
-    }
-    return next(err);
-  } finally {
-    if (client) client.release();
-  }
-});
-
 // Protected routes below — Hotel Admin & Staff, strictly scoped to req.hotelId
 router.use(requireAuth, requireTenantScope, requireRole('admin', 'staff'));
 
@@ -311,7 +229,7 @@ router.get('/sessions', async (req, res, next) => {
   try {
     const requestedStatus = req.query.status;
     const allowedStatuses = ['active', 'bill_requested', 'closed'];
-    const status = requestedStatus || 'bill_requested';
+    const status = requestedStatus || 'active';
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({ error: 'Invalid table session status' });
     }
@@ -369,10 +287,10 @@ router.post('/sessions/:id/pay', async (req, res, next) => {
       inTransaction = false;
       return res.status(404).json({ error: 'Table session not found' });
     }
-    if (session.status !== 'bill_requested') {
+    if (!['active', 'bill_requested'].includes(session.status)) {
       await client.query('ROLLBACK');
       inTransaction = false;
-      return res.status(409).json({ error: 'Only a requested bill can be paid and closed.' });
+      return res.status(409).json({ error: 'This session is already closed.' });
     }
 
     const orderRes = await client.query(
@@ -383,12 +301,6 @@ router.post('/sessions/:id/pay', async (req, res, next) => {
       await client.query('ROLLBACK');
       inTransaction = false;
       return res.status(409).json({ error: 'This session has no orders to bill.' });
-    }
-    const sessionOrders = orderRes.rows.map(mapOrder);
-    if (sessionOrders.some((order) => order.status !== 'Served')) {
-      await client.query('ROLLBACK');
-      inTransaction = false;
-      return res.status(409).json({ error: 'All items must be served before payment.' });
     }
 
     const subtotal = Number(
@@ -433,6 +345,11 @@ router.post('/sessions/:id/pay', async (req, res, next) => {
        SET status = 'Completed', completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
        WHERE hotel_id = $1 AND session_id = $2
        RETURNING *`,
+      [req.hotelId, session.id]
+    );
+    // Free the table — delete the active session slot so the table can accept new orders
+    await client.query(
+      'DELETE FROM table_sessions WHERE hotel_id = $1 AND id = $2',
       [req.hotelId, session.id]
     );
 

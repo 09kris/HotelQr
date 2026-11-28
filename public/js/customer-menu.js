@@ -21,7 +21,7 @@
   };
 
   function canOrder() {
-    return !state.viewOnly && state.session && state.session.status === 'active';
+    return !state.viewOnly && !!state.session;
   }
 
   function renderCategories() {
@@ -119,31 +119,16 @@
   function renderSessionOrders() {
     const section = document.getElementById('session-orders');
     if (!state.session || state.viewOnly) { section.classList.add('hidden'); return; }
-
-    const paused = state.session.status !== 'active';
-    const statusText =
-      state.session.status === 'bill_requested'
-        ? 'Bill requested — new orders are paused.'
-        : state.session.status === 'closed'
-          ? 'This table session is closed.'
-          : 'You can place additional orders in this session.';
     section.classList.remove('hidden');
     section.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="font-display font-bold text-lg text-slate-900">Your table orders</h2>
-            <p class="mt-1 text-xs ${paused ? 'text-amber-700' : 'text-slate-500'}">${escapeHtml(statusText)}</p>
-          </div>
-          ${
-            !paused && state.sessionOrders.length
-              ? '<button id="request-session-bill" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Request Bill</button>'
-              : ''
-          }
+        <div class="mb-3">
+          <h2 class="font-display font-bold text-lg text-slate-900">Your table orders</h2>
+          <p class="mt-1 text-xs text-slate-500">You can place additional orders anytime.</p>
         </div>
         ${
           state.sessionOrders.length
-            ? `<div class="mt-4 divide-y divide-slate-100">
+            ? `<div class="divide-y divide-slate-100">
               ${state.sessionOrders.map((order) => `
                 <div class="py-3 flex items-start justify-between gap-3">
                   <div>
@@ -156,33 +141,9 @@
                   </div>
                 </div>`).join('')}
             </div>`
-            : '<p class="mt-4 text-sm text-slate-500">No orders have been placed yet.</p>'
+            : '<p class="text-sm text-slate-500">No orders have been placed yet.</p>'
         }
       </div>`;
-
-    const requestButton = document.getElementById('request-session-bill');
-    if (requestButton) {
-      requestButton.onclick = async () => {
-        requestButton.disabled = true;
-        requestButton.textContent = 'Requesting...';
-        try {
-          const data = await apiFetch(`/orders/sessions/${state.session.id}/request-bill`, {
-            method: 'POST',
-            public: true,
-            body: { hotelId },
-          });
-          state.session = data.session;
-          state.sessionOrders = data.orders || [];
-          renderItems();
-          renderSessionOrders();
-          showToast('Bill requested. New orders are paused.', 'success');
-        } catch (err) {
-          showToast(err.message || 'Could not request the bill', 'error');
-          requestButton.disabled = false;
-          requestButton.textContent = 'Request Bill';
-        }
-      };
-    }
   }
 
   function updateModalButton() {
@@ -363,14 +324,8 @@
               `/public/sessions/${state.session.id}?hotelId=${encodeURIComponent(hotelId)}`,
               { public: true }
             );
-            const previousStatus = state.session.status;
             state.session = latest.session;
             state.sessionOrders = latest.orders || [];
-            if (previousStatus === 'active' && state.session.status !== 'active') {
-              document.getElementById('item-modal').classList.add('hidden');
-              document.getElementById('item-modal').classList.remove('flex');
-              showToast('Billing has started; new orders are paused.', 'info');
-            }
             renderItems();
             renderSessionOrders();
           } catch (err) {
