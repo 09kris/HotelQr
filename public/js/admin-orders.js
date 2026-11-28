@@ -12,6 +12,7 @@
     Preparing: 'Ready',
     Ready: 'Served',
   };
+  let allowedStatuses = null; // null = use staffType defaults, array = explicit permissions
 
   function playNotification() {
     try {
@@ -150,26 +151,31 @@
     modal.classList.add('flex');
   }
 
+  function canSetStatus(status) {
+    if (userRole !== 'staff') return true;
+    if (allowedStatuses && allowedStatuses.length) return allowedStatuses.includes(status);
+    if (['kitchen_waiter', 'manager'].includes(staffType)) return true;
+    if (staffType === 'kitchen') return ['Preparing', 'Ready'].includes(status);
+    if (staffType === 'waiter') return ['Served', 'Cancelled'].includes(status);
+    return false;
+  }
+
   function getNextOrderStatus(order) {
     const next = NEXT_STATUS[order.status];
-    if (userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)) return next || null;
-    if (staffType === 'kitchen') {
-      return ['Placed', 'Preparing'].includes(order.status) ? next || null : null;
-    }
-    return staffType === 'waiter' && order.status === 'Ready' ? 'Served' : null;
+    if (!next) return null;
+    return canSetStatus(next) ? next : null;
   }
 
   function getNextItemStatus(status) {
-    if (userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)) {
-      return { Placed: 'Preparing', Preparing: 'Ready', Ready: 'Served' }[status] || null;
-    }
-    if (staffType === 'kitchen') return status === 'Preparing' ? 'Ready' : null;
-    return staffType === 'waiter' && status === 'Ready' ? 'Served' : null;
+    const next = { Placed: 'Preparing', Preparing: 'Ready', Ready: 'Served' }[status];
+    if (!next) return null;
+    return canSetStatus(next) ? next : null;
   }
 
   function renderOrders() {
     const container = document.getElementById('live-orders-container');
     const visibleOrders = orders
+      .filter((order) => !['Completed', 'Cancelled'].includes(order.status))
       .map((order) => {
         const items = (order.items || []).map((item, index) => ({
           ...item,
@@ -300,6 +306,11 @@
                             : ''
                         }
                         ${
+                          canSetStatus('Cancelled')
+                            ? `<button type="button" data-cancel="${escapeHtml(order._id)}" class="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">Cancel</button>`
+                            : ''
+                        }
+                        ${
                           order.sessionId &&
                           (userRole !== 'staff' ||
                             (staffType !== 'kitchen' && staffType !== 'waiter'))
@@ -321,6 +332,9 @@
       )
       .join('');
 
+    container.querySelectorAll('[data-cancel]').forEach((btn) => {
+      btn.onclick = () => updateStatus(btn.dataset.cancel, 'Cancelled');
+    });
     container.querySelectorAll('[data-advance]').forEach((btn) => {
       btn.onclick = () => updateStatus(btn.dataset.advance, btn.dataset.next);
     });
@@ -379,6 +393,9 @@
     hotelId = session.hotel?.id;
     userRole = session.user?.role || 'admin';
     staffType = session.user?.staffType || 'kitchen_waiter';
+    allowedStatuses = Array.isArray(session.user?.allowedStatuses) && session.user.allowedStatuses.length
+      ? session.user.allowedStatuses
+      : null;
     if (userRole === 'staff' && staffType !== 'kitchen_waiter') {
       workflowFilter = staffType === 'kitchen' ? 'kitchen' : 'service';
       document.getElementById('workflow-filters').classList.add('hidden');

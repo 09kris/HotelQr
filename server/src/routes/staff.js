@@ -13,9 +13,14 @@ router.use(requireAuth, requireTenantScope, requireRole('admin'));
 
 const ALL_PAGES = ['orders', 'billing', 'dashboard', 'history', 'menu', 'tables', 'staff', 'settings'];
 const MANAGER_PAGES = ['orders', 'billing', 'dashboard', 'history', 'menu', 'tables'];
+const ALL_STATUSES = ['Preparing', 'Ready', 'Served', 'Completed', 'Cancelled'];
 
 const pagePermissionsSchema = z
   .array(z.enum(['orders', 'billing', 'dashboard', 'history', 'menu', 'tables', 'staff', 'settings']))
+  .default([]);
+
+const allowedStatusesSchema = z
+  .array(z.enum(['Preparing', 'Ready', 'Served', 'Completed', 'Cancelled']))
   .default([]);
 
 const createStaffSchema = z.object({
@@ -25,6 +30,7 @@ const createStaffSchema = z.object({
   role: z.enum(['admin', 'staff']).default('staff'),
   staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter', 'manager']).default('kitchen_waiter'),
   pagePermissions: pagePermissionsSchema,
+  allowedStatuses: allowedStatusesSchema,
 });
 
 const updateStaffSchema = z.object({
@@ -33,6 +39,7 @@ const updateStaffSchema = z.object({
   isActive: z.boolean().optional(),
   name: z.string().trim().min(2).max(100).optional(),
   pagePermissions: pagePermissionsSchema.optional(),
+  allowedStatuses: allowedStatusesSchema.optional(),
 });
 
 // GET /api/staff — list hotel staff scoped to req.hotelId
@@ -40,7 +47,7 @@ router.get('/', async (req, res, next) => {
   try {
     const { rows } = await tenantQuery(
       req.hotelId,
-      `SELECT id, hotel_id, name, email, role, staff_type, is_active, page_permissions, created_at
+      `SELECT id, hotel_id, name, email, role, staff_type, is_active, page_permissions, allowed_statuses, created_at
        FROM users
        WHERE hotel_id = $1
        ORDER BY created_at DESC`
@@ -61,6 +68,7 @@ router.post('/', async (req, res, next) => {
       : data.staffType === 'manager' && !data.pagePermissions?.length
         ? MANAGER_PAGES
         : (data.pagePermissions || []);
+    const statusPerms = data.role === 'admin' ? ALL_STATUSES : (data.allowedStatuses || []);
 
     const existing = await getPool().query('SELECT id FROM users WHERE email = $1 LIMIT 1', [
       email,
@@ -72,10 +80,10 @@ router.post('/', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(data.password, 10);
     const { rows } = await tenantQuery(
       req.hotelId,
-      `INSERT INTO users (hotel_id, name, email, password_hash, role, staff_type, page_permissions, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, TRUE)
-       RETURNING id, hotel_id, name, email, role, staff_type, page_permissions, is_active, created_at`,
-      [data.name, email, passwordHash, data.role, data.staffType, JSON.stringify(pagePerms)]
+      `INSERT INTO users (hotel_id, name, email, password_hash, role, staff_type, page_permissions, allowed_statuses, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, TRUE)
+       RETURNING id, hotel_id, name, email, role, staff_type, page_permissions, allowed_statuses, is_active, created_at`,
+      [data.name, email, passwordHash, data.role, data.staffType, JSON.stringify(pagePerms), JSON.stringify(statusPerms)]
     );
 
     return res.status(201).json({ member: mapUser(rows[0]) });
@@ -110,19 +118,26 @@ router.patch('/:id', async (req, res, next) => {
         : newStaffType === 'manager' && !existingPerms.length
           ? MANAGER_PAGES
           : existingPerms;
+    const existingStatuses = Array.isArray(existing.allowed_statuses) ? existing.allowed_statuses : [];
+    const statusPerms = newRole === 'admin'
+      ? ALL_STATUSES
+      : data.allowedStatuses !== undefined
+        ? data.allowedStatuses
+        : existingStatuses;
 
     const { rows } = await tenantQuery(
       req.hotelId,
       `UPDATE users
-       SET name = $2, role = $3, staff_type = $4, is_active = $5, page_permissions = $6::jsonb, updated_at = NOW()
-       WHERE hotel_id = $1 AND id = $7
-       RETURNING id, hotel_id, name, email, role, staff_type, page_permissions, is_active, created_at`,
+       SET name = $2, role = $3, staff_type = $4, is_active = $5, page_permissions = $6::jsonb, allowed_statuses = $7::jsonb, updated_at = NOW()
+       WHERE hotel_id = $1 AND id = $8
+       RETURNING id, hotel_id, name, email, role, staff_type, page_permissions, allowed_statuses, is_active, created_at`,
       [
         data.name ?? existing.name,
         newRole,
         newStaffType,
         data.isActive ?? existing.is_active,
         JSON.stringify(pagePerms),
+        JSON.stringify(statusPerms),
         req.params.id,
       ]
     );

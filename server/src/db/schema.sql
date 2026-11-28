@@ -132,18 +132,10 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id UUID REFERENCES table_ses
 ALTER TABLE users ADD COLUMN IF NOT EXISTS page_permissions JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS status_history JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname = 'orders_status_workflow_check'
-      AND conrelid = 'orders'::regclass
-  ) THEN
-    ALTER TABLE orders
-      ADD CONSTRAINT orders_status_workflow_check
-      CHECK (status IN ('Placed', 'Preparing', 'Ready', 'Served', 'Completed'));
-  END IF;
-END $$;
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_workflow_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_workflow_check
+  CHECK (status IN ('Placed', 'Preparing', 'Ready', 'Served', 'Completed', 'Cancelled'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS allowed_statuses JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_orders_hotel_created ON orders (hotel_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_hotel_status ON orders (hotel_id, status);

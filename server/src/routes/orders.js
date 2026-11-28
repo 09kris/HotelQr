@@ -42,7 +42,7 @@ const createOrderSchema = z.object({
 });
 
 const updateStatusSchema = z.object({
-  status: z.enum(['Preparing', 'Ready', 'Served', 'Completed']),
+  status: z.enum(['Preparing', 'Ready', 'Served', 'Completed', 'Cancelled']),
 });
 
 // POST /api/orders — Public customer order placement (pay-at-counter, no payment gateway)
@@ -502,7 +502,7 @@ router.get('/', async (req, res, next) => {
 
     if (activeOnly === 'true') {
       conditions.push(`status IN ('Placed', 'Preparing', 'Ready', 'Served')`);
-    } else if (status && ['Placed', 'Preparing', 'Ready', 'Served', 'Completed'].includes(status)) {
+    } else if (status && ['Placed', 'Preparing', 'Ready', 'Served', 'Completed', 'Cancelled'].includes(status)) {
       params.push(status);
       conditions.push(`status = $${params.length + 1}`);
     }
@@ -656,12 +656,12 @@ router.patch('/:id/status', async (req, res, next) => {
     }
 
     const current = currentRes.rows[0];
-    if (current.status === 'Completed') {
+    if (['Completed', 'Cancelled'].includes(current.status)) {
       await client.query('ROLLBACK');
       inTransaction = false;
-      return res.status(409).json({ error: 'Paid orders cannot be changed.' });
+      return res.status(409).json({ error: 'This order is already finalised and cannot be changed.' });
     }
-    if (status === 'Completed' && current.session_id) {
+    if (status === 'Completed' && current.session_id && req.user.role !== 'admin') {
       await client.query('ROLLBACK');
       inTransaction = false;
       return res.status(409).json({
@@ -669,10 +669,10 @@ router.patch('/:id/status', async (req, res, next) => {
       });
     }
     const allowedOrderTransitions = {
-      Placed: ['Preparing'],
-      Preparing: ['Preparing', 'Ready'],
-      Ready: ['Ready', 'Served'],
-      Served: ['Served', 'Completed'],
+      Placed: ['Preparing', 'Cancelled'],
+      Preparing: ['Preparing', 'Ready', 'Cancelled'],
+      Ready: ['Ready', 'Served', 'Cancelled'],
+      Served: ['Served', 'Completed', 'Cancelled'],
     };
     if (!allowedOrderTransitions[current.status]?.includes(status)) {
       await client.query('ROLLBACK');
@@ -704,7 +704,7 @@ router.patch('/:id/status', async (req, res, next) => {
            updated_at = NOW()
        WHERE hotel_id = $1 AND id = $2
        RETURNING *`,
-      [req.hotelId, req.params.id, status, JSON.stringify(items), status === 'Completed', JSON.stringify(statusHistory)]
+      [req.hotelId, req.params.id, status, JSON.stringify(items), ['Completed', 'Cancelled'].includes(status), JSON.stringify(statusHistory)]
     );
 
     await client.query('COMMIT');
@@ -730,18 +730,26 @@ const itemStatusSchema = z.object({
   status: z.enum(['Preparing', 'Ready', 'Served']),
 });
 
+const ALL_OPERATIONAL_STATUSES = ['Preparing', 'Ready', 'Served', 'Completed', 'Cancelled'];
+
 async function canSetOperationalStatus(req, status) {
   if (req.user.role !== 'staff') return true;
   const { rows } = await tenantQuery(
     req.hotelId,
-    'SELECT staff_type FROM users WHERE hotel_id = $1 AND id = $2 AND is_active = TRUE LIMIT 1',
+    'SELECT staff_type, allowed_statuses FROM users WHERE hotel_id = $1 AND id = $2 AND is_active = TRUE LIMIT 1',
     [req.user.userId]
   );
   if (!rows[0]) return false;
+  const allowedStatuses = Array.isArray(rows[0].allowed_statuses) && rows[0].allowed_statuses.length
+    ? rows[0].allowed_statuses
+    : null;
+  // If hotel has explicitly set allowed_statuses, use that
+  if (allowedStatuses) return allowedStatuses.includes(status);
+  // Fall back to staffType defaults
   const staffType = rows[0].staff_type || 'kitchen_waiter';
   if (staffType === 'kitchen') return ['Preparing', 'Ready'].includes(status);
-  if (staffType === 'waiter') return status === 'Served';
-  return ['kitchen_waiter', 'manager'].includes(staffType);
+  if (staffType === 'waiter') return ['Served', 'Cancelled'].includes(status);
+  return true; // kitchen_waiter / manager
 }
 
 router.patch('/:id/items/:itemIndex/status', async (req, res, next) => {
