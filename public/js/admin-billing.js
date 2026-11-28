@@ -40,8 +40,8 @@
     if (!sessions.length) {
       container.innerHTML = `
         <div class="bg-white rounded-3xl border border-slate-200 p-12 text-center">
-          <h2 class="font-display font-bold text-lg text-slate-800">No active table sessions</h2>
-          <p class="mt-1 text-sm text-slate-500">Active table sessions will appear here.</p>
+          <h2 class="font-display font-bold text-lg text-slate-800">No bills are waiting</h2>
+          <p class="mt-1 text-sm text-slate-500">Customer bill requests will appear here.</p>
         </div>`;
       return;
     }
@@ -50,14 +50,15 @@
       .map((session) => {
         const subtotal = sessionSubtotal(session);
         const items = sessionItems(session);
+        const allServed = (session.orders || []).every((o) => ['Served', 'Completed', 'Cancelled'].includes(o.status));
         return `
           <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5" data-session="${escapeHtml(session._id)}">
             <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h2 class="font-display font-bold text-lg text-slate-900">${escapeHtml(session.tableLabel)}</h2>
-                <p class="mt-1 text-xs text-slate-500">Session opened ${new Date(session.openedAt).toLocaleString()}</p>
+                <p class="mt-1 text-xs text-slate-500">Bill requested ${new Date(session.billRequestedAt).toLocaleString()}</p>
               </div>
-              <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Active</span>
+              <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">Payment pending</span>
             </div>
             <div class="mt-4 overflow-x-auto">
               <table class="w-full text-sm">
@@ -115,12 +116,11 @@
                   <p class="text-xs font-semibold text-slate-500">Final total</p>
                   <p data-final-total class="font-display text-xl font-extrabold text-emerald-700">₹${subtotal.toFixed(2)}</p>
                 </div>
-                <button data-close-session type="button" class="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">Accept Payment &amp; Close</button>
+                <button data-close-session type="button" ${allServed ? '' : 'disabled'} class="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300">Accept Payment &amp; Close</button>
               </div>
             </div>
           </section>`;
-      })
-      .join('');
+      })      .join('');
 
     container.querySelectorAll('[data-session]').forEach((card) => {
       const session = sessions.find((item) => item._id === card.dataset.session);
@@ -171,7 +171,7 @@
 
   async function loadSessions() {
     try {
-      const data = await apiFetch('/orders/sessions?status=active');
+      const data = await apiFetch('/orders/sessions?status=bill_requested');
       sessions = data.sessions || [];
       renderSessions();
     } catch (err) {

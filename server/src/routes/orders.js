@@ -221,6 +221,72 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+// POST /api/orders/sessions/:id/request-bill — public customer request
+router.post('/sessions/:id/request-bill', async (req, res, next) => {
+  let client;
+  let inTransaction = false;
+  try {
+    assertValidUuid(req.params.id, 'sessionId');
+    const { hotelId } = z.object({ hotelId: z.string().uuid() }).parse(req.body);
+    client = await getPool().connect();
+    await client.query('BEGIN');
+    inTransaction = true;
+
+    const sessionRes = await client.query(
+      'SELECT * FROM table_sessions WHERE hotel_id = $1 AND id = $2 FOR UPDATE',
+      [hotelId, req.params.id]
+    );
+    const session = sessionRes.rows[0];
+    if (!session) {
+      await client.query('ROLLBACK');
+      inTransaction = false;
+      return res.status(404).json({ error: 'Table session not found' });
+    }
+    if (session.status !== 'active') {
+      await client.query('ROLLBACK');
+      inTransaction = false;
+      return res.status(409).json({ error: 'Bill already requested for this session.' });
+    }
+
+    const ordersRes = await client.query(
+      'SELECT * FROM orders WHERE hotel_id = $1 AND session_id = $2 ORDER BY created_at ASC',
+      [hotelId, session.id]
+    );
+    if (ordersRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      inTransaction = false;
+      return res.status(409).json({ error: 'No orders placed yet.' });
+    }
+    const notServed = ordersRes.rows.filter((o) => o.status !== 'Served' && o.status !== 'Completed' && o.status !== 'Cancelled');
+    if (notServed.length > 0) {
+      await client.query('ROLLBACK');
+      inTransaction = false;
+      return res.status(409).json({ error: 'All orders must be Served before requesting the bill.' });
+    }
+
+    const updatedRes = await client.query(
+      `UPDATE table_sessions
+       SET status = 'bill_requested', bill_requested_at = NOW(), updated_at = NOW()
+       WHERE hotel_id = $1 AND id = $2
+       RETURNING *`,
+      [hotelId, session.id]
+    );
+    await client.query('COMMIT');
+    inTransaction = false;
+
+    const updatedSession = mapTableSession(updatedRes.rows[0]);
+    emitSessionUpdated(hotelId, updatedSession);
+    return res.json({ session: updatedSession, orders: ordersRes.rows.map(mapOrder) });
+  } catch (err) {
+    if (client && inTransaction) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+    }
+    return next(err);
+  } finally {
+    if (client) client.release();
+  }
+});
+
 // Protected routes below — Hotel Admin & Staff, strictly scoped to req.hotelId
 router.use(requireAuth, requireTenantScope, requireRole('admin', 'staff'));
 

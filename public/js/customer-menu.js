@@ -21,7 +21,7 @@
   };
 
   function canOrder() {
-    return !state.viewOnly && !!state.session;
+    return !state.viewOnly && !!state.session && state.session.status === 'active';
   }
 
   function renderCategories() {
@@ -120,11 +120,19 @@
     const section = document.getElementById('session-orders');
     if (!state.session || state.viewOnly) { section.classList.add('hidden'); return; }
     section.classList.remove('hidden');
+
+    const allServed = state.sessionOrders.length > 0 &&
+      state.sessionOrders.every((o) => ['Served', 'Completed', 'Cancelled'].includes(o.status));
+    const billRequested = state.session.status === 'bill_requested';
+
     section.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-        <div class="mb-3">
-          <h2 class="font-display font-bold text-lg text-slate-900">Your table orders</h2>
-          <p class="mt-1 text-xs text-slate-500">You can place additional orders anytime.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 class="font-display font-bold text-lg text-slate-900">Your table orders</h2>
+            <p class="mt-1 text-xs text-slate-500">${billRequested ? 'Bill requested — staff will be with you shortly.' : 'You can place additional orders anytime.'}</p>
+          </div>
+          ${!billRequested ? `<button id="request-bill-btn" type="button" ${allServed ? '' : 'disabled'} class="px-4 py-2 rounded-xl text-xs font-bold transition ${allServed ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">${allServed ? 'Request Bill' : 'Request Bill (pending orders)'}</button>` : '<span class="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">Bill Requested</span>'}
         </div>
         ${
           state.sessionOrders.length
@@ -144,6 +152,29 @@
             : '<p class="text-sm text-slate-500">No orders have been placed yet.</p>'
         }
       </div>`;
+
+    const requestBtn = document.getElementById('request-bill-btn');
+    if (requestBtn) {
+      requestBtn.onclick = async () => {
+        requestBtn.disabled = true;
+        requestBtn.textContent = 'Requesting...';
+        try {
+          const data = await apiFetch(`/orders/sessions/${state.session.id}/request-bill`, {
+            method: 'POST',
+            public: true,
+            body: { hotelId },
+          });
+          state.session = data.session;
+          state.sessionOrders = data.orders || [];
+          renderSessionOrders();
+          showToast('Bill requested! Staff will be with you shortly.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not request the bill', 'error');
+          requestBtn.disabled = false;
+          requestBtn.textContent = 'Request Bill';
+        }
+      };
+    }
   }
 
   function updateModalButton() {
