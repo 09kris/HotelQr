@@ -3,7 +3,7 @@ const path = require('path');
 const QRCode = require('qrcode');
 const PDFDocument = require('pdfkit');
 const config = require('../config/env');
-const { LOCAL_UPLOADS_DIR } = require('./storageService');
+const { LOCAL_UPLOADS_DIR, uploadImage } = require('./storageService');
 
 function buildTableMenuUrl(hotelId, tableId) {
   return `${config.clientUrl}/menu/${hotelId}/${tableId}`;
@@ -34,11 +34,13 @@ async function generateTableQrDataUrl(qrUrl) {
 
 async function saveTableQrImage(hotelId, tableId, qrUrl) {
   const buffer = await generateTableQrPngBuffer(qrUrl);
-  const relPath = `hotels/${hotelId}/qrcodes/${tableId}.png`;
-  const fullPath = path.join(LOCAL_UPLOADS_DIR, relPath);
-  await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
-  await fs.promises.writeFile(fullPath, buffer);
-  return `/uploads/${relPath}`;
+  return uploadImage({
+    buffer,
+    mimetype: 'image/png',
+    originalname: `${tableId}.png`,
+    folder: 'qrcodes',
+    hotelId,
+  });
 }
 
 async function generateTableQrPdfBuffer({ hotelName, tableLabel, qrUrl }) {
