@@ -33,23 +33,14 @@ CREATE TABLE IF NOT EXISTS users (
     (role IN ('admin', 'staff') AND hotel_id IS NOT NULL)
   ),
   CONSTRAINT chk_user_staff_type CHECK (
-    staff_type IN ('kitchen', 'waiter', 'kitchen_waiter')
+    staff_type IN ('kitchen', 'waiter', 'kitchen_waiter', 'manager')
   )
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS staff_type VARCHAR(20) NOT NULL DEFAULT 'kitchen_waiter';
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname = 'chk_user_staff_type'
-      AND conrelid = 'users'::regclass
-  ) THEN
-    ALTER TABLE users
-      ADD CONSTRAINT chk_user_staff_type
-      CHECK (staff_type IN ('kitchen', 'waiter', 'kitchen_waiter'));
-  END IF;
-END $$;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS chk_user_staff_type;
+ALTER TABLE users ADD CONSTRAINT chk_user_staff_type
+  CHECK (staff_type IN ('kitchen', 'waiter', 'kitchen_waiter', 'manager'));
 
 CREATE INDEX IF NOT EXISTS idx_users_hotel_id ON users (hotel_id);
 

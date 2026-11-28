@@ -152,7 +152,7 @@
 
   function getNextOrderStatus(order) {
     const next = NEXT_STATUS[order.status];
-    if (userRole !== 'staff' || staffType === 'kitchen_waiter') return next || null;
+    if (userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)) return next || null;
     if (staffType === 'kitchen') {
       return ['Placed', 'Preparing'].includes(order.status) ? next || null : null;
     }
@@ -160,7 +160,7 @@
   }
 
   function getNextItemStatus(status) {
-    if (userRole !== 'staff' || staffType === 'kitchen_waiter') {
+    if (userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)) {
       return { Placed: 'Preparing', Preparing: 'Ready', Ready: 'Served' }[status] || null;
     }
     if (staffType === 'kitchen') return status === 'Preparing' ? 'Ready' : null;
@@ -176,7 +176,7 @@
           _orderItemIndex: index,
         }));
         const roleItems =
-          userRole !== 'staff' || staffType === 'kitchen_waiter'
+          userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)
             ? items
             : items.filter((item) => {
                 const status = item.status || order.status;
@@ -251,7 +251,7 @@
                               <div class="flex justify-between gap-2 font-medium text-slate-800">
                                 <span>${i.qty} &times; ${escapeHtml(i.name)}</span>
                                 ${
-                                  userRole !== 'staff' || staffType === 'kitchen_waiter'
+                                  userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)
                                     ? `<span>₹${(Number(i.price) * Number(i.qty)).toFixed(0)}</span>`
                                     : ''
                                 }
@@ -278,7 +278,7 @@
 
                     <div class="pt-3 border-t border-slate-100 space-y-2.5">
                       ${
-                        userRole !== 'staff' || staffType === 'kitchen_waiter'
+                        userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)
                           ? `<div class="flex items-center justify-between font-bold text-slate-900 text-sm">
                                <span>Total</span>
                                <span>₹${Number(order.totalAmount).toFixed(2)}</span>
@@ -307,7 +307,7 @@
                             : ''
                         }
                         ${
-                          userRole !== 'staff' || staffType === 'kitchen_waiter'
+                          userRole !== 'staff' || ['kitchen_waiter', 'manager'].includes(staffType)
                             ? `<button type="button" data-bill="${escapeHtml(order._id)}" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Summary</button>`
                             : ''
                         }

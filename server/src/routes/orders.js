@@ -741,7 +741,7 @@ async function canSetOperationalStatus(req, status) {
   const staffType = rows[0].staff_type || 'kitchen_waiter';
   if (staffType === 'kitchen') return ['Preparing', 'Ready'].includes(status);
   if (staffType === 'waiter') return status === 'Served';
-  return staffType === 'kitchen_waiter';
+  return ['kitchen_waiter', 'manager'].includes(staffType);
 }
 
 router.patch('/:id/items/:itemIndex/status', async (req, res, next) => {

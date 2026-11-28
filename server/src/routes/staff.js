@@ -12,6 +12,7 @@ const router = express.Router();
 router.use(requireAuth, requireTenantScope, requireRole('admin'));
 
 const ALL_PAGES = ['orders', 'billing', 'dashboard', 'history', 'menu', 'tables', 'staff', 'settings'];
+const MANAGER_PAGES = ['orders', 'billing', 'dashboard', 'history', 'menu', 'tables'];
 
 const pagePermissionsSchema = z
   .array(z.enum(['orders', 'billing', 'dashboard', 'history', 'menu', 'tables', 'staff', 'settings']))
@@ -22,13 +23,13 @@ const createStaffSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(6).max(100),
   role: z.enum(['admin', 'staff']).default('staff'),
-  staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter']).default('kitchen_waiter'),
+  staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter', 'manager']).default('kitchen_waiter'),
   pagePermissions: pagePermissionsSchema,
 });
 
 const updateStaffSchema = z.object({
   role: z.enum(['admin', 'staff']).optional(),
-  staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter']).optional(),
+  staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter', 'manager']).optional(),
   isActive: z.boolean().optional(),
   name: z.string().trim().min(2).max(100).optional(),
   pagePermissions: pagePermissionsSchema.optional(),
@@ -55,7 +56,11 @@ router.post('/', async (req, res, next) => {
   try {
     const data = createStaffSchema.parse(req.body);
     const email = data.email.toLowerCase();
-    const pagePerms = data.role === 'admin' ? ALL_PAGES : (data.pagePermissions || []);
+    const pagePerms = data.role === 'admin'
+      ? ALL_PAGES
+      : data.staffType === 'manager' && !data.pagePermissions?.length
+        ? MANAGER_PAGES
+        : (data.pagePermissions || []);
 
     const existing = await getPool().query('SELECT id FROM users WHERE email = $1 LIMIT 1', [
       email,
@@ -96,9 +101,15 @@ router.patch('/:id', async (req, res, next) => {
     }
 
     const newRole = data.role ?? existing.role;
+    const newStaffType = data.staffType ?? existing.staff_type ?? 'kitchen_waiter';
+    const existingPerms = Array.isArray(existing.page_permissions) ? existing.page_permissions : [];
     const pagePerms = newRole === 'admin'
       ? ALL_PAGES
-      : (data.pagePermissions ?? (Array.isArray(existing.page_permissions) ? existing.page_permissions : []));
+      : data.pagePermissions
+        ? data.pagePermissions
+        : newStaffType === 'manager' && !existingPerms.length
+          ? MANAGER_PAGES
+          : existingPerms;
 
     const { rows } = await tenantQuery(
       req.hotelId,
@@ -109,7 +120,7 @@ router.patch('/:id', async (req, res, next) => {
       [
         data.name ?? existing.name,
         newRole,
-        data.staffType ?? existing.staff_type ?? 'kitchen_waiter',
+        newStaffType,
         data.isActive ?? existing.is_active,
         JSON.stringify(pagePerms),
         req.params.id,

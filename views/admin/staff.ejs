@@ -33,6 +33,7 @@
           <option value="kitchen_waiter">Kitchen &amp; Waiter</option>
           <option value="kitchen">Kitchen</option>
           <option value="waiter">Waiter</option>
+          <option value="manager">Manager</option>
         </select>
       </div>
       <div id="page-permissions-field">
@@ -65,6 +66,7 @@
       kitchen: 'Kitchen',
       waiter: 'Waiter',
       kitchen_waiter: 'Kitchen & Waiter',
+      manager: 'Manager',
     };
     const PAGE_LABELS = {
       orders: 'Live Orders', billing: 'Billing', dashboard: 'Dashboard',
@@ -105,6 +107,7 @@
                            <option value="kitchen"${m.staffType === 'kitchen' ? ' selected' : ''}>Kitchen</option>
                            <option value="waiter"${m.staffType === 'waiter' ? ' selected' : ''}>Waiter</option>
                            <option value="kitchen_waiter"${!m.staffType || m.staffType === 'kitchen_waiter' ? ' selected' : ''}>Kitchen &amp; Waiter</option>
+                           <option value="manager"${m.staffType === 'manager' ? ' selected' : ''}>Manager</option>
                          </select>`
                       : ''
                   }
