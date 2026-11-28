@@ -12,7 +12,7 @@ A multi-tenant SaaS platform for hotels and restaurants built with **Node.js, Ex
 - **Auth**: JWT (`superadmin`, `admin`, `staff`)
 - **Real-time**: Socket.io (`hotel:<hotelId>` and `order:<orderId>` rooms) with polling fallback
 - **QR Codes**: `qrcode` (PNG + DataURL) and `pdfkit` (printable A5 table card PDF)
-- **Image Storage**: Cloudflare R2 (`@aws-sdk/client-s3`) with automatic local `multer` (`/uploads`) fallback for development
+- **Image Storage**: Cloudinary, Cloudflare R2, or local `/uploads` storage for development
 - **Payment Model**: Pay-at-counter only (no payment gateway)
 
 ## Multi-Tenancy & Query-Layer Isolation
@@ -88,13 +88,20 @@ DATABASE_URL=postgresql://postgres.project-ref:PASSWORD@pooler-host.supabase.com
 DATABASE_SSL=true
 JWT_SECRET=<long-random-secret>
 CLIENT_URL=https://hotelqr.onrender.com
+CLOUDINARY_CLOUD_NAME=<cloud-name>
+CLOUDINARY_API_KEY=<api-key>
+CLOUDINARY_API_SECRET=<api-secret>
+CLOUDINARY_FOLDER=mkcreation
 ```
 
 `CLIENT_URL` is the public client base. Table QR codes open
 `https://hotelqr.onrender.com/menu/<hotelId>/<tableId>` so the menu can identify
 the hotel and table; the root URL alone is not a table scanner link.
+When all Cloudinary credentials are configured, image uploads use Cloudinary
+first; Cloudflare R2 is the fallback when Cloudinary is not configured. Keep
+the API secret in Render's environment settings and never commit it.
 
-Use the Supabase PostgreSQL **pooler** connection string, not a local socket or a local `localhost` URL. Percent-encode passwords containing `$`, `#`, or other URL-reserved characters. Configure Cloudflare R2 variables for persistent uploads on Render; its local filesystem is ephemeral.
+Use the Supabase PostgreSQL **pooler** connection string, not a local socket or a local `localhost` URL. Percent-encode passwords containing `$`, `#`, or other URL-reserved characters. Configure Cloudinary or Cloudflare R2 for persistent uploads on Render; its local filesystem is ephemeral.
 
 ## Seeded Demo Accounts
 - **Super Admin**: `superadmin@hotelqr.io` / `SuperAdmin@123` (`/superadmin/login`)

@@ -20,6 +20,12 @@ module.exports = {
     bucketName: process.env.R2_BUCKET_NAME || '',
     publicUrl: (process.env.R2_PUBLIC_URL || '').replace(/\/+$/, ''),
   },
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
+    folder: (process.env.CLOUDINARY_FOLDER || 'hotelqr').replace(/^\/+|\/+$/g, ''),
+  },
   seedSuperAdmin: {
     email: process.env.SEED_SUPERADMIN_EMAIL || 'superadmin@hotelqr.io',
     password: process.env.SEED_SUPERADMIN_PASSWORD || 'SuperAdmin@123',
