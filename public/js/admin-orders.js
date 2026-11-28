@@ -1,6 +1,7 @@
 (function () {
   const { apiFetch, showToast, escapeHtml, statusBadgeHtml, getToken } = window.HotelQR;
   let orders = [];
+  let billSessions = [];
   let workflowFilter = 'all';
   let hotelId = null;
   let userRole = 'admin';
@@ -44,6 +45,53 @@
     } catch (err) {
       showToast(err.message || 'Failed to load orders', 'error');
     }
+  }
+
+  async function loadBillSessions() {
+    try {
+      const data = await apiFetch('/orders/sessions?status=active');
+      billSessions = (data.sessions || []).filter((session) => session.orders?.length);
+      renderBillRequests();
+    } catch (err) {
+      showToast(err.message || 'Could not load active table sessions', 'error');
+    }
+  }
+
+  function renderBillRequests() {
+    const section = document.getElementById('waiter-bill-requests');
+    if (userRole !== 'staff' || staffType !== 'waiter') {
+      section.classList.add('hidden');
+      return;
+    }
+    section.classList.toggle('hidden', billSessions.length === 0);
+    document.getElementById('waiter-bill-request-list').innerHTML = billSessions
+      .map(
+        (session) => `
+          <div class="flex items-center justify-between gap-3 rounded-xl border border-amber-100 bg-white p-3">
+            <div>
+              <p class="font-semibold text-sm text-slate-900">${escapeHtml(session.tableLabel)}</p>
+              <p class="text-xs text-slate-500">${session.orders.length} ${session.orders.length === 1 ? 'order' : 'orders'}</p>
+            </div>
+            <button type="button" data-request-session="${escapeHtml(session._id)}" class="rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600">Request Bill</button>
+          </div>`
+      )
+      .join('');
+    section.querySelectorAll('[data-request-session]').forEach((button) => {
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await apiFetch(`/orders/sessions/${button.dataset.requestSession}/request-bill`, {
+            method: 'POST',
+            body: { hotelId },
+          });
+          showToast('Bill request sent to the cashier', 'success');
+          await loadBillSessions();
+        } catch (err) {
+          showToast(err.message || 'Could not request the bill', 'error');
+          button.disabled = false;
+        }
+      };
+    });
   }
 
   async function updateStatus(orderId, status) {
@@ -244,7 +292,9 @@
                             : ''
                         }
                         ${
-                          order.sessionId && (userRole !== 'staff' || staffType !== 'kitchen')
+                          order.sessionId &&
+                          (userRole !== 'staff' ||
+                            (staffType !== 'kitchen' && staffType !== 'waiter'))
                             ? `<button type="button" data-request-bill="${escapeHtml(order.sessionId)}" class="py-2.5 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Request Bill</button>`
                             : ''
                         }
@@ -336,6 +386,7 @@
         'All active orders — handle preparation and service statuses';
     }
     loadOrders();
+    if (userRole === 'staff' && staffType === 'waiter') loadBillSessions();
 
     if (typeof io === 'function') {
       const socket = io({ transports: ['websocket', 'polling'] });
@@ -370,6 +421,7 @@
         }
       });
       socket.on('session:updated', (session) => {
+        if (userRole === 'staff' && staffType === 'waiter') loadBillSessions();
         if (session.status === 'bill_requested') {
           showToast(`Bill requested for ${session.tableLabel}`, 'info');
         }
@@ -377,6 +429,9 @@
     }
 
     setInterval(loadOrders, 15000);
+    if (userRole === 'staff' && staffType === 'waiter') {
+      setInterval(loadBillSessions, 15000);
+    }
   });
 })();
 

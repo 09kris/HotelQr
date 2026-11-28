@@ -7,8 +7,8 @@ A multi-tenant SaaS platform for hotels and restaurants built with **Node.js, Ex
 - **Database**: Supabase PostgreSQL (`pg` + `server/src/db/schema.sql`)
 - **Frontend**: EJS Server-Rendered Templates + Tailwind CSS + Vanilla JS (`/views`, `/public`), plus an Android/iOS Flutter client (`/mobile`)
   1. **Customer Menu & Live Order Status** (`/menu/:hotelId/:tableId`)
-  2. **Hotel Admin & Staff Dashboard** (`/admin/login`, `/admin/orders`, `/admin/menu`, `/admin/tables`, etc.)
-  3. **Super Admin Platform Console** (`/superadmin/login`, `/superadmin/dashboard`, `/superadmin/hotels`)
+  2. **Hotel Admin & Staff Dashboard** (`/login`, `/admin/orders`, `/admin/menu`, `/admin/tables`, etc.)
+  3. **Super Admin Platform Console** (`/login`, `/superadmin/dashboard`, `/superadmin/hotels`)
 - **Auth**: JWT (`superadmin`, `admin`, `staff`)
 - **Operational Staff**: Hotel staff accounts use `kitchen`, `waiter`, or `kitchen_waiter` subtypes; status transitions are enforced by subtype.
 - **Real-time**: Socket.io (`hotel:<hotelId>` and `order:<orderId>` rooms) with polling fallback
@@ -105,7 +105,7 @@ the API secret in Render's environment settings and never commit it.
 Use the Supabase PostgreSQL **pooler** connection string, not a local socket or a local `localhost` URL. Percent-encode passwords containing `$`, `#`, or other URL-reserved characters. Configure Cloudinary or Cloudflare R2 for persistent uploads on Render; its local filesystem is ephemeral.
 
 ## Seeded Demo Accounts
-- **Super Admin**: `superadmin@hotelqr.io` / `SuperAdmin@123` (`/superadmin/login`)
+- **Super Admin**: `superadmin@hotelqr.io` / `SuperAdmin@123` (`/login`)
 - **Hotel A (Spice Garden Bistro)**: `admin@spicegarden.in` / `Password@123` (Staff: `staff@spicegarden.in`)
 - **Hotel B (Azure Bay Resort)**: `admin@azurebay.in` / `Password@123`
 - **Hotel C (Pending Approval)**: `admin@pinecrest.in` / `Password@123`

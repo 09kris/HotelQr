@@ -95,10 +95,10 @@
     if (res.status === 401 && !options.skipAuthRedirect) {
       if (window.location.pathname.startsWith('/superadmin')) {
         clearToken('superadmin');
-        window.location.href = '/superadmin/login';
+        window.location.href = '/login';
       } else if (window.location.pathname.startsWith('/admin')) {
         clearToken('admin');
-        window.location.href = '/admin/login';
+        window.location.href = '/login';
       }
       throw new Error('Authentication required');
     }

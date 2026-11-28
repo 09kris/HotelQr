@@ -4,15 +4,15 @@
     <div class="flex items-center gap-3">
       <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white font-display font-extrabold flex items-center justify-center">HQ</div>
       <div>
-        <h1 class="font-display font-bold text-xl text-slate-900">Hotel Staff &amp; Admin</h1>
-        <p class="text-xs text-slate-500">Sign in to manage your property</p>
+        <h1 class="font-display font-bold text-xl text-slate-900">Sign in to HotelQR</h1>
+        <p class="text-xs text-slate-500">Use your account to open your hotel or platform dashboard</p>
       </div>
     </div>
 
-    <form id="admin-login-form" class="mt-6 space-y-4">
+    <form id="login-form" class="mt-6 space-y-4">
       <div>
         <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Email</label>
-        <input name="email" type="email" required placeholder="admin@spicegarden.in" class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        <input name="email" type="email" required placeholder="you@example.com" class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
       </div>
       <div>
         <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Password</label>
@@ -21,15 +21,14 @@
       <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">Sign In</button>
     </form>
 
-    <div class="mt-6 pt-5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+    <div class="mt-6 pt-5 border-t border-slate-200 text-center text-xs text-slate-600">
       <a href="/admin/register" class="font-semibold text-emerald-700 hover:underline">Register a new hotel</a>
-      <a href="/superadmin/login" class="font-semibold text-indigo-600 hover:underline">Super Admin &rarr;</a>
     </div>
   </div>
 </div>
 <script src="/public/js/common.js"></script>
 <script>
-  document.getElementById('admin-login-form').onsubmit = async (e) => {
+  document.getElementById('login-form').onsubmit = async (e) => {
     e.preventDefault();
     const form = new FormData(e.target);
     try {
@@ -40,12 +39,18 @@
         body: { email: form.get('email'), password: form.get('password') },
       });
       if (data.user.role === 'superadmin') {
-        window.HotelQR.showToast('Use the Super Admin portal for platform owner accounts', 'error');
-        return;
+        window.HotelQR.clearToken('admin');
+        window.HotelQR.setToken('superadmin', data.token);
+        window.HotelQR.showToast('Signed in to Platform Console', 'success');
+        window.location.href = '/superadmin/dashboard';
+      } else if (data.user.role === 'admin' || data.user.role === 'staff') {
+        window.HotelQR.clearToken('superadmin');
+        window.HotelQR.setToken('admin', data.token);
+        window.HotelQR.showToast(`Welcome back, ${data.user.name}`, 'success');
+        window.location.href = '/admin/orders';
+      } else {
+        window.HotelQR.showToast('This account does not have portal access', 'error');
       }
-      window.HotelQR.setToken('admin', data.token);
-      window.HotelQR.showToast(`Welcome back, ${data.user.name}`, 'success');
-      window.location.href = '/admin/orders';
     } catch (err) {
       window.HotelQR.showToast(err.message || 'Login failed', 'error');
     }

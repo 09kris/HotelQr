@@ -209,6 +209,21 @@ test('final session receipt is generated as a PDF', async () => {
   assert.ok(pdf.includes(Buffer.from('%%EOF')));
 });
 
+test('all account types use the shared sign-in page', async () => {
+  const app = createApp();
+  const login = await request(app).get('/login');
+  assert.equal(login.status, 200);
+  assert.match(login.text, /id="login-form"/);
+  assert.match(login.text, /data.user.role === 'superadmin'/);
+  assert.match(login.text, /data.user.role === 'admin' \|\| data.user.role === 'staff'/);
+
+  for (const legacyPath of ['/admin/login', '/superadmin/login']) {
+    const response = await request(app).get(legacyPath);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.location, '/login');
+  }
+});
+
 test('session bill combines identical items but keeps variant and note differences', () => {
   const items = consolidateSessionItems([
     {
@@ -275,6 +290,47 @@ test('billing page renders with the shared hotel staff navigation', async () => 
   assert.equal(staffPage.status, 200);
   assert.match(staffPage.text, /Kitchen &amp; Waiter/);
   assert.match(staffPage.text, /value="waiter"/);
+
+  const ordersPage = await request(createApp()).get('/admin/orders');
+  assert.equal(ordersPage.status, 200);
+  assert.match(ordersPage.text, /waiter-bill-requests/);
+  assert.match(ordersPage.text, /href="\/admin\/dashboard" data-hide-for-kitchen-waiter/);
+  assert.match(ordersPage.text, /href="\/admin\/history" data-hide-for-kitchen-waiter/);
+});
+
+test('waiter can load active table sessions to request a bill', async () => {
+  const originalPool = getPool();
+  const session = makeSession();
+  const order = makeOrder();
+  setPool({
+    async query(sql) {
+      if (sql.includes('FROM hotels')) {
+        return { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] };
+      }
+      if (sql.includes('FROM table_sessions')) return { rows: [session] };
+      if (sql.includes('FROM orders')) return { rows: [order] };
+      throw new Error(`Unexpected session-list query: ${sql}`);
+    },
+  });
+
+  try {
+    const token = signToken({
+      userId,
+      hotelId,
+      role: 'staff',
+      staffType: 'waiter',
+      name: 'Waiter',
+      email: 'waiter@example.com',
+    });
+    const response = await request(createApp())
+      .get('/api/orders/sessions?status=active')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.sessions[0].orders[0]._id, orderId);
+  } finally {
+    setPool(originalPool);
+  }
 });
 
 test('staff can mark an individual item ready and the order becomes ready', async () => {

@@ -3,7 +3,7 @@
 
   function doLogout() {
     clearToken('admin');
-    window.location.href = '/admin/login';
+    window.location.href = '/login';
   }
 
   const desktopBtn = document.getElementById('admin-logout-btn');
@@ -15,7 +15,7 @@
     ready: (async function initAdminSession() {
       const token = getToken('admin');
       if (!token) {
-        window.location.href = '/admin/login';
+        window.location.href = '/login';
         return null;
       }
       try {
@@ -31,6 +31,11 @@
 
         if (data.user.role === 'staff') {
           document.querySelectorAll('[data-admin-only]').forEach((el) => el.classList.add('hidden'));
+          if (['kitchen', 'waiter'].includes(data.user.staffType)) {
+            document
+              .querySelectorAll('[data-hide-for-kitchen-waiter]')
+              .forEach((el) => el.classList.add('hidden'));
+          }
         }
         return data;
       } catch {

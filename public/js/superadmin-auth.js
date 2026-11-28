@@ -3,7 +3,7 @@
 
   function doLogout() {
     clearToken('superadmin');
-    window.location.href = '/superadmin/login';
+    window.location.href = '/login';
   }
 
   const desktopBtn = document.getElementById('super-logout-btn');
@@ -15,7 +15,7 @@
     ready: (async function initSuperSession() {
       const token = getToken('superadmin');
       if (!token) {
-        window.location.href = '/superadmin/login';
+        window.location.href = '/login';
         return null;
       }
       try {

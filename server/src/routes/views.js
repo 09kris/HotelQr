@@ -34,8 +34,11 @@ router.get('/menu/:hotelId/:tableId/order/:orderId', (req, res) => {
 
 // Hotel Admin & Staff Portal
 router.get('/admin', (_req, res) => res.redirect('/admin/orders'));
-router.get('/admin/login', (_req, res) =>
-  res.render('admin/login', { title: 'Hotel Login — HotelQR' })
+router.get('/login', (_req, res) =>
+  res.render('admin/login', { title: 'Sign In — HotelQR' })
+);
+router.get(['/admin/login', '/superadmin/login'], (_req, res) =>
+  res.redirect('/login')
 );
 router.get('/admin/register', (_req, res) =>
   res.render('admin/register', { title: 'Register Your Hotel — HotelQR' })
@@ -67,9 +70,6 @@ router.get('/admin/settings', (_req, res) =>
 
 // Super Admin Platform Console
 router.get('/superadmin', (_req, res) => res.redirect('/superadmin/dashboard'));
-router.get('/superadmin/login', (_req, res) =>
-  res.render('superadmin/login', { title: 'Super Admin Login — HotelQR' })
-);
 router.get('/superadmin/dashboard', (_req, res) =>
   res.render('superadmin/dashboard', {
     title: 'Platform Stats — Super Admin',
