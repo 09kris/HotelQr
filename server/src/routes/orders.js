@@ -257,7 +257,10 @@ router.patch('/:id/status', async (req, res, next) => {
       req.hotelId,
       `UPDATE orders
        SET status = $2,
-           completed_at = CASE WHEN $2 = 'Completed' THEN COALESCE(completed_at, $3) ELSE NULL END,
+           completed_at = CASE
+             WHEN $3::timestamptz IS NOT NULL THEN COALESCE(completed_at, $3::timestamptz)
+             ELSE NULL
+           END,
            updated_at = NOW()
        WHERE hotel_id = $1 AND id = $4
        RETURNING *`,
