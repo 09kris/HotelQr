@@ -1,13 +1,38 @@
 (function () {
   const { apiFetch, showToast, escapeHtml, statusBadgeHtml, getToken } = window.HotelQR;
   let orders = [];
-  let billOrderId = null;
+  let workflowFilter = 'all';
+  let hotelId = null;
 
   const NEXT_STATUS = {
     Placed: 'Preparing',
-    Preparing: 'Served',
-    Served: 'Completed',
+    Preparing: 'Ready',
+    Ready: 'Served',
   };
+
+  function playNotification() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      context.resume().then(() => {
+        oscillator.frequency.value = 880;
+        gain.gain.value = 0.08;
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.18);
+        oscillator.onended = () => context.close();
+      }).catch((err) => {
+        console.warn('Order notification audio could not start:', err);
+        context.close();
+      });
+    } catch (err) {
+      console.warn('Order notification sound could not be played:', err);
+    }
+  }
 
   async function loadOrders() {
     try {
@@ -25,11 +50,7 @@
         method: 'PATCH',
         body: { status },
       });
-      if (status === 'Completed') {
-        orders = orders.filter((o) => o._id !== orderId);
-      } else {
-        orders = orders.map((o) => (o._id === orderId ? data.order : o));
-      }
+      orders = orders.map((o) => (o._id === orderId ? data.order : o));
       renderOrders();
       showToast(`Order marked ${status}`, 'success');
     } catch (err) {
@@ -37,8 +58,21 @@
     }
   }
 
+  async function updateItemStatus(orderId, index, status) {
+    try {
+      const data = await apiFetch(`/orders/${orderId}/items/${index}/status`, {
+        method: 'PATCH',
+        body: { status },
+      });
+      orders = orders.map((order) => (order._id === orderId ? data.order : order));
+      renderOrders();
+      showToast(`Item marked ${status}`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Item status update failed', 'error');
+    }
+  }
+
   function openBillModal(order) {
-    billOrderId = order._id;
     document.getElementById('bill-order-number').textContent = order.orderNumber;
     document.getElementById('bill-table-label').textContent = `${order.tableLabel} • ${new Date(
       order.createdAt
@@ -61,9 +95,6 @@
       )
       .join('');
 
-    const completeBtn = document.getElementById('bill-complete-btn');
-    completeBtn.classList.toggle('hidden', order.status === 'Completed');
-
     const modal = document.getElementById('bill-modal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -71,18 +102,28 @@
 
   function renderOrders() {
     const container = document.getElementById('live-orders-container');
-    if (!orders.length) {
+    const visibleOrders = orders.filter((order) => {
+      if (workflowFilter === 'kitchen') return ['Placed', 'Preparing'].includes(order.status);
+      if (workflowFilter === 'service') {
+        return (
+          ['Ready', 'Served'].includes(order.status) ||
+          (order.items || []).some((item) => ['Ready', 'Served'].includes(item.status))
+        );
+      }
+      return true;
+    });
+    if (!visibleOrders.length) {
       container.innerHTML = `
         <div class="bg-white rounded-3xl border border-slate-200 p-12 text-center">
-          <h2 class="font-display font-bold text-lg text-slate-800">No active orders right now</h2>
-          <p class="mt-1 text-sm text-slate-500">New guest orders placed via QR scan will appear here automatically.</p>
+          <h2 class="font-display font-bold text-lg text-slate-800">No orders in this view</h2>
+          <p class="mt-1 text-sm text-slate-500">New guest orders and ready items will appear here automatically.</p>
         </div>`;
       return;
     }
 
     // Group active orders by tableLabel
     const byTable = new Map();
-    orders.forEach((o) => {
+    visibleOrders.forEach((o) => {
       if (!byTable.has(o.tableLabel)) byTable.set(o.tableLabel, []);
       byTable.get(o.tableLabel).push(o);
     });
@@ -100,7 +141,7 @@
               .map((order) => {
                 const next = NEXT_STATUS[order.status];
                 return `
-                  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-4">
+                  <div data-order-id="${escapeHtml(order._id)}" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-4">
                     <div>
                       <div class="flex items-center justify-between gap-2">
                         <div>
@@ -111,20 +152,36 @@
                       </div>
                       <ul class="mt-3 space-y-2 text-sm border-t border-slate-100 pt-3">
                         ${(order.items || [])
-                          .map(
-                            (i) => `
+                        .map(
+                          (i, index) => {
+                            const itemStatus = i.status || order.status;
+                            const itemNext = {
+                              Placed: 'Preparing',
+                              Preparing: 'Ready',
+                              Ready: 'Served',
+                            }[itemStatus];
+                            return `
                             <li>
                               <div class="flex justify-between gap-2 font-medium text-slate-800">
                                 <span>${i.qty} &times; ${escapeHtml(i.name)}</span>
                                 <span>₹${(Number(i.price) * Number(i.qty)).toFixed(0)}</span>
                               </div>
+                            <div class="mt-1 flex items-center justify-between gap-2">
+                              ${statusBadgeHtml(itemStatus)}
+                              ${
+                                itemNext && itemStatus !== 'Placed'
+                                  ? `<button type="button" data-item-index="${index}" data-item-next="${itemNext}" class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-200">Mark ${itemNext}</button>`
+                                  : ''
+                              }
+                            </div>
                               ${
                                 i.selectedVariants?.length
                                   ? `<p class="text-xs text-slate-500">${i.selectedVariants.map((v) => escapeHtml(v.name)).join(', ')}</p>`
                                   : ''
                               }
                               ${i.notes ? `<p class="text-xs text-amber-700">Note: ${escapeHtml(i.notes)}</p>` : ''}
-                            </li>`
+                            </li>`;
+                            }
                           )
                           .join('')}
                       </ul>
@@ -141,7 +198,12 @@
                             ? `<button type="button" data-advance="${escapeHtml(order._id)}" data-next="${next}" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Mark ${next}</button>`
                             : ''
                         }
-                        <button type="button" data-bill="${escapeHtml(order._id)}" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Bill</button>
+                        ${
+                          order.sessionId
+                            ? `<button type="button" data-request-bill="${escapeHtml(order.sessionId)}" class="py-2.5 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Request Bill</button>`
+                            : ''
+                        }
+                        <button type="button" data-bill="${escapeHtml(order._id)}" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Summary</button>
                       </div>
                     </div>
                   </div>`;
@@ -155,6 +217,29 @@
     container.querySelectorAll('[data-advance]').forEach((btn) => {
       btn.onclick = () => updateStatus(btn.dataset.advance, btn.dataset.next);
     });
+    container.querySelectorAll('[data-request-bill]').forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await apiFetch(`/orders/sessions/${btn.dataset.requestBill}/request-bill`, {
+            method: 'POST',
+            body: { hotelId },
+          });
+          btn.textContent = 'Bill Requested';
+          showToast('Bill request sent to the cashier', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not request the bill', 'error');
+          btn.disabled = false;
+        }
+      };
+    });
+    container.querySelectorAll('[data-item-index]').forEach((btn) => {
+      const order = btn.closest('[data-order-id]');
+      if (order) {
+        btn.onclick = () =>
+          updateItemStatus(order.dataset.orderId, Number(btn.dataset.itemIndex), btn.dataset.itemNext);
+      }
+    });
     container.querySelectorAll('[data-bill]').forEach((btn) => {
       btn.onclick = () => {
         const order = orders.find((o) => o._id === btn.dataset.bill);
@@ -164,19 +249,27 @@
   }
 
   document.getElementById('refresh-orders-btn').onclick = loadOrders;
+  document.querySelectorAll('[data-workflow-filter]').forEach((button) => {
+    button.onclick = () => {
+      workflowFilter = button.dataset.workflowFilter;
+      document.querySelectorAll('[data-workflow-filter]').forEach((filter) => {
+        const selected = filter === button;
+        filter.className = `workflow-filter px-3 py-1.5 rounded-lg text-xs font-bold ${
+          selected
+            ? 'bg-slate-900 text-white'
+            : 'bg-white border border-slate-200 text-slate-700'
+        }`;
+      });
+      renderOrders();
+    };
+  });
   document.getElementById('close-bill-modal').onclick = () => {
     document.getElementById('bill-modal').classList.add('hidden');
     document.getElementById('bill-modal').classList.remove('flex');
   };
-  document.getElementById('bill-complete-btn').onclick = async () => {
-    if (!billOrderId) return;
-    await updateStatus(billOrderId, 'Completed');
-    document.getElementById('bill-modal').classList.add('hidden');
-    document.getElementById('bill-modal').classList.remove('flex');
-  };
-
   window.HotelAdminAuth.ready.then((session) => {
     if (!session) return;
+    hotelId = session.hotel?.id;
     loadOrders();
 
     if (typeof io === 'function') {
@@ -187,15 +280,32 @@
       socket.on('order:created', (newOrder) => {
         orders = [newOrder, ...orders.filter((o) => o._id !== newOrder._id)];
         renderOrders();
+        playNotification();
         showToast(`New order ${newOrder.orderNumber} from ${newOrder.tableLabel}!`, 'info');
       });
       socket.on('order:updated', (updated) => {
+        const previous = orders.find((order) => order._id === updated._id);
         if (updated.status === 'Completed') {
           orders = orders.filter((o) => o._id !== updated._id);
         } else {
           orders = orders.map((o) => (o._id === updated._id ? updated : o));
         }
         renderOrders();
+        const becameReady =
+          updated.status === 'Ready' ||
+          (updated.items || []).some(
+            (item, index) =>
+              item.status === 'Ready' && previous?.items?.[index]?.status !== 'Ready'
+          );
+        if (becameReady) {
+          playNotification();
+          showToast(`${updated.orderNumber} is ready for service`, 'info');
+        }
+      });
+      socket.on('session:updated', (session) => {
+        if (session.status === 'bill_requested') {
+          showToast(`Bill requested for ${session.tableLabel}`, 'info');
+        }
       });
     }
 

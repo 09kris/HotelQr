@@ -7,8 +7,10 @@ const {
   mapCategory,
   mapMenuItem,
   mapOrder,
+  mapTableSession,
 } = require('../utils/tenantRepo');
 const { assertValidUuid } = require('../utils/validate');
+const { ensureTableSession } = require('../services/sessionService');
 
 const router = express.Router();
 
@@ -67,6 +69,20 @@ async function loadHotelPublicMenu(hotelId, tableId = null) {
     throw err;
   }
 
+  let tableSession = null;
+  let sessionOrders = [];
+  if (tableRes && hotel.orderingEnabled) {
+    tableSession = await ensureTableSession(hotelId, tableRes.rows[0]);
+    const ordersRes = await tenantQuery(
+      hotelId,
+      `SELECT * FROM orders
+       WHERE hotel_id = $1 AND session_id = $2
+       ORDER BY created_at ASC`,
+      [tableSession.id]
+    );
+    sessionOrders = ordersRes.rows.map(mapOrder);
+  }
+
   return {
     hotel: {
       _id: hotel._id,
@@ -77,6 +93,8 @@ async function loadHotelPublicMenu(hotelId, tableId = null) {
       orderingEnabled: hotel.orderingEnabled,
     },
     table: tableRes ? mapTable(tableRes.rows[0]) : null,
+    tableSession,
+    sessionOrders,
     categories: categoriesRes.rows.map(mapCategory),
     items: itemsRes.rows.map(mapMenuItem),
   };
@@ -112,6 +130,31 @@ router.get('/menu/:hotelId/:tableId', async (req, res, next) => {
         hotelName: err.hotelName,
       });
     }
+    return next(err);
+  }
+});
+
+router.get('/sessions/:sessionId', async (req, res, next) => {
+  try {
+    assertValidUuid(req.params.sessionId, 'sessionId');
+    const { hotelId } = req.query;
+    assertValidUuid(hotelId, 'hotelId');
+    const sessionRes = await tenantQuery(
+      hotelId,
+      'SELECT * FROM table_sessions WHERE hotel_id = $1 AND id = $2 LIMIT 1',
+      [req.params.sessionId]
+    );
+    if (sessionRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Table session not found' });
+    }
+    const session = mapTableSession(sessionRes.rows[0]);
+    const ordersRes = await tenantQuery(
+      hotelId,
+      'SELECT * FROM orders WHERE hotel_id = $1 AND session_id = $2 ORDER BY created_at ASC',
+      [session.id]
+    );
+    return res.json({ session, orders: ordersRes.rows.map(mapOrder) });
+  } catch (err) {
     return next(err);
   }
 });

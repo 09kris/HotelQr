@@ -16,6 +16,22 @@ const { deleteImageIfManaged } = require('../services/storageService');
 
 const router = express.Router();
 
+async function syncTableQrUrl(hotelId, row) {
+  const qrCodeUrl = buildTableMenuUrl(hotelId, row.id);
+  if (row.qr_code_url === qrCodeUrl) return mapTable(row);
+
+  const qrImagePath = await saveTableQrImage(hotelId, row.id, qrCodeUrl);
+  const { rows } = await tenantQuery(
+    hotelId,
+    `UPDATE tables
+     SET qr_code_url = $2, qr_image_path = $3, updated_at = NOW()
+     WHERE hotel_id = $1 AND id = $4
+     RETURNING *`,
+    [qrCodeUrl, qrImagePath, row.id]
+  );
+  return rows[0] ? mapTable(rows[0]) : null;
+}
+
 router.use(requireAuth, requireTenantScope);
 
 const createTableSchema = z.object({
@@ -29,7 +45,10 @@ router.get('/', requireRole('admin', 'staff'), async (req, res, next) => {
       req.hotelId,
       'SELECT * FROM tables WHERE hotel_id = $1 ORDER BY created_at ASC'
     );
-    return res.json({ tables: rows.map(mapTable) });
+    const tables = (await Promise.all(rows.map((row) => syncTableQrUrl(req.hotelId, row)))).filter(
+      Boolean
+    );
+    return res.json({ tables });
   } catch (err) {
     return next(err);
   }
@@ -70,7 +89,10 @@ router.get('/:id/qrcode', requireRole('admin', 'staff'), async (req, res, next) 
       return res.status(404).json({ error: 'Table not found' });
     }
 
-    const table = mapTable(rows[0]);
+    const table = await syncTableQrUrl(req.hotelId, rows[0]);
+    if (!table) {
+      return res.status(404).json({ error: 'Table not found' });
+    }
     const format = String(req.query.format || 'dataurl').toLowerCase();
     const safeFilename = table.label.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
 

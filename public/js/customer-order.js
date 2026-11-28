@@ -7,6 +7,7 @@
   const STEPS = [
     { key: 'Placed', label: 'Order Placed', desc: 'Sent to kitchen' },
     { key: 'Preparing', label: 'Preparing', desc: 'Being freshly prepared' },
+    { key: 'Ready', label: 'Ready', desc: 'Waiter notified' },
     { key: 'Served', label: 'Served', desc: 'Delivered to your table' },
   ];
 
@@ -21,7 +22,7 @@
 
     const stepIdx =
       order.status === 'Completed'
-        ? 3
+        ? STEPS.length
         : Math.max(0, STEPS.findIndex((s) => s.key === order.status));
 
     document.getElementById('order-stepper').innerHTML = STEPS.map((step, idx) => {
@@ -51,6 +52,7 @@
                 : ''
             }
             ${item.notes ? `<p class="text-xs text-amber-700 mt-0.5">Note: ${escapeHtml(item.notes)}</p>` : ''}
+            <p class="mt-1 text-xs text-slate-500">Status: ${escapeHtml(item.status || order.status)}</p>
           </div>
           <span class="text-sm font-semibold text-slate-900">₹${(Number(item.price) * Number(item.qty)).toFixed(0)}</span>
         </div>`

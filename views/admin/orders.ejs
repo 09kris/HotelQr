@@ -6,6 +6,11 @@
       <p class="text-sm text-slate-500">Real-time incoming orders grouped by table — tap to advance status</p>
     </div>
     <div class="flex items-center gap-2">
+      <button type="button" data-workflow-filter="all" class="workflow-filter px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">All Orders</button>
+      <button type="button" data-workflow-filter="kitchen" class="workflow-filter px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-bold">Kitchen</button>
+      <button type="button" data-workflow-filter="service" class="workflow-filter px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-bold">Ready to Serve</button>
+    </div>
+    <div class="flex items-center gap-2">
       <span id="live-socket-pill" class="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Live Sync Active</span>
       <button id="refresh-orders-btn" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700">Refresh</button>
     </div>
@@ -34,7 +39,6 @@
     </div>
     <div class="mt-5 flex items-center gap-3 no-print">
       <button type="button" onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold">Print Bill</button>
-      <button id="bill-complete-btn" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Mark Completed</button>
     </div>
   </div>
 </div>

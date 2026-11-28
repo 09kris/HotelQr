@@ -53,7 +53,7 @@
 
           ${
             t.qrImagePath
-              ? `<img src="${escapeHtml(t.qrImagePath)}" alt="${escapeHtml(t.label)} QR" class="w-36 h-36 mx-auto rounded-xl border border-slate-100" />`
+              ? `<img src="${escapeHtml(t.qrImagePath)}?v=${encodeURIComponent(new Date(t.updatedAt).getTime())}" alt="${escapeHtml(t.label)} QR" class="w-36 h-36 mx-auto rounded-xl border border-slate-100" />`
               : ''
           }
 

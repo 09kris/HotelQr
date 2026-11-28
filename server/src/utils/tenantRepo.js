@@ -109,18 +109,45 @@ function mapTable(row) {
 
 function mapOrder(row) {
   if (!row) return null;
+  const items = Array.isArray(row.items) ? row.items : [];
+  return {
+    _id: row.id,
+    id: row.id,
+    hotelId: row.hotel_id,
+    tableId: row.table_id,
+    sessionId: row.session_id,
+    tableLabel: row.table_label,
+    orderNumber: row.order_number,
+    items: items.map((item) => ({
+      ...item,
+      status: item.status || row.status,
+    })),
+    status: row.status,
+    totalAmount: Number(row.total_amount),
+    completedAt: row.completed_at,
+    createdAt: row.created_at,
+  };
+}
+
+function mapTableSession(row) {
+  if (!row) return null;
   return {
     _id: row.id,
     id: row.id,
     hotelId: row.hotel_id,
     tableId: row.table_id,
     tableLabel: row.table_label,
-    orderNumber: row.order_number,
-    items: Array.isArray(row.items) ? row.items : [],
     status: row.status,
-    totalAmount: Number(row.total_amount),
-    completedAt: row.completed_at,
-    createdAt: row.created_at,
+    openedAt: row.opened_at,
+    billRequestedAt: row.bill_requested_at,
+    closedAt: row.closed_at,
+    subtotal: Number(row.subtotal || 0),
+    discountAmount: Number(row.discount_amount || 0),
+    taxRate: Number(row.tax_rate || 0),
+    taxAmount: Number(row.tax_amount || 0),
+    finalTotal: Number(row.final_total || 0),
+    paymentMethod: row.payment_method,
+    paidAt: row.paid_at,
   };
 }
 
@@ -147,4 +174,5 @@ module.exports = {
   mapMenuItem,
   mapTable,
   mapOrder,
+  mapTableSession,
 };

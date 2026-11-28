@@ -49,9 +49,16 @@ function emitOrderUpdated(hotelId, order) {
   });
 }
 
+function emitSessionUpdated(hotelId, session) {
+  if (!ioInstance) return;
+  ioInstance.to(`hotel:${String(hotelId)}`).emit('session:updated', session);
+  ioInstance.to(`session:${String(session._id)}`).emit('session:updated', session);
+}
+
 module.exports = {
   initSocket,
   emitOrderCreated,
   emitOrderUpdated,
+  emitSessionUpdated,
 };
 

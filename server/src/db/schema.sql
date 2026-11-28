@@ -76,10 +76,38 @@ CREATE TABLE IF NOT EXISTS tables (
 
 CREATE INDEX IF NOT EXISTS idx_tables_hotel_id ON tables (hotel_id);
 
+CREATE TABLE IF NOT EXISTS table_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hotel_id UUID NOT NULL REFERENCES hotels(id) ON DELETE CASCADE,
+  table_id UUID NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  table_label VARCHAR(60) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'bill_requested', 'closed')),
+  opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  bill_requested_at TIMESTAMPTZ,
+  closed_at TIMESTAMPTZ,
+  subtotal NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+  discount_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+  tax_rate NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (tax_rate >= 0 AND tax_rate <= 100),
+  tax_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+  final_total NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (final_total >= 0),
+  payment_method VARCHAR(20)
+    CHECK (payment_method IS NULL OR payment_method IN ('cash', 'card', 'upi', 'other')),
+  paid_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_table_sessions_open_table
+  ON table_sessions (hotel_id, table_id)
+  WHERE status IN ('active', 'bill_requested');
+CREATE INDEX IF NOT EXISTS idx_table_sessions_hotel_status
+  ON table_sessions (hotel_id, status, opened_at DESC);
+
 CREATE TABLE IF NOT EXISTS orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   hotel_id UUID NOT NULL REFERENCES hotels(id) ON DELETE CASCADE,
   table_id UUID NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  session_id UUID REFERENCES table_sessions(id) ON DELETE SET NULL,
   table_label VARCHAR(60) NOT NULL,
   order_number VARCHAR(40) NOT NULL,
   items JSONB NOT NULL,
@@ -91,6 +119,22 @@ CREATE TABLE IF NOT EXISTS orders (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id UUID REFERENCES table_sessions(id) ON DELETE SET NULL;
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'orders_status_workflow_check'
+      AND conrelid = 'orders'::regclass
+  ) THEN
+    ALTER TABLE orders
+      ADD CONSTRAINT orders_status_workflow_check
+      CHECK (status IN ('Placed', 'Preparing', 'Ready', 'Served', 'Completed'));
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_orders_hotel_created ON orders (hotel_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_hotel_status ON orders (hotel_id, status);
+CREATE INDEX IF NOT EXISTS idx_orders_hotel_session ON orders (hotel_id, session_id);
 

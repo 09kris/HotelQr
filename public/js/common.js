@@ -126,6 +126,7 @@
     const map = {
       Placed: 'bg-amber-100 text-amber-800 border-amber-200',
       Preparing: 'bg-sky-100 text-sky-800 border-sky-200',
+      Ready: 'bg-violet-100 text-violet-800 border-violet-200',
       Served: 'bg-emerald-100 text-emerald-800 border-emerald-200',
       Completed: 'bg-slate-200 text-slate-700 border-slate-300',
       pending: 'bg-amber-100 text-amber-800 border-amber-200',

@@ -43,6 +43,9 @@ router.get('/admin/register', (_req, res) =>
 router.get('/admin/orders', (_req, res) =>
   res.render('admin/orders', { title: 'Live Orders — Hotel Admin', activePage: 'orders' })
 );
+router.get('/admin/billing', (_req, res) =>
+  res.render('admin/billing', { title: 'Table Billing — Hotel Admin', activePage: 'billing' })
+);
 router.get('/admin/dashboard', (_req, res) =>
   res.render('admin/dashboard', { title: 'Dashboard — Hotel Admin', activePage: 'dashboard' })
 );

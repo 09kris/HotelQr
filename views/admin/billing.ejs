@@ -1,0 +1,17 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Table Billing</h1>
+      <p class="text-sm text-slate-500">Review served orders, accept payment, and close table sessions.</p>
+    </div>
+    <button id="refresh-billing-btn" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700">Refresh</button>
+  </div>
+  <div id="billing-sessions-container" class="space-y-4">
+    <div class="py-16 text-center text-sm text-slate-500">Loading requested bills...</div>
+  </div>
+</div>
+<%- include('../partials/admin-shell-end') %>
+<script src="/public/js/admin-billing.js"></script>
+</body>
+</html>

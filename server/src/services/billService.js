@@ -40,7 +40,6 @@ function generateOrderBillPdfBuffer({ hotelName, order }) {
     doc.font('Helvetica').fillColor('#334155');
     doc.text(`Table: ${order.tableLabel}`);
     doc.text(`Date: ${new Date(order.createdAt).toLocaleString('en-IN')}`);
-    doc.text(`Status: ${order.status}`);
     doc.moveDown(1);
 
     doc.font('Helvetica-Bold').fillColor('#0F172A');
@@ -135,4 +134,82 @@ function generateOrderBillPdfBuffer({ hotelName, order }) {
   });
 }
 
-module.exports = { generateOrderBillPdfBuffer };
+function generateSessionBillPdfBuffer({ hotelName, session, orders }) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A5', margin: 36 });
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const margin = 36;
+    const width = doc.page.width - margin * 2;
+    const amountWidth = 100;
+    const amountX = margin + width - amountWidth;
+
+    doc.font('Helvetica-Bold').fontSize(17).fillColor('#0F172A').text(hotelName || 'HotelQR', {
+      align: 'center',
+    });
+    doc.moveDown(0.35);
+    doc.font('Helvetica').fontSize(10).fillColor('#475569').text('FINAL RECEIPT', {
+      align: 'center',
+      characterSpacing: 1.5,
+    });
+    doc.moveDown(1);
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F172A');
+    doc.text(`Table: ${session.tableLabel}`);
+    doc.text(`Receipt: ${session._id}`);
+    doc.font('Helvetica').fillColor('#334155').text(`Paid: ${new Date(session.paidAt).toLocaleString('en-IN')}`);
+    doc.moveDown(0.8);
+
+    for (const order of orders) {
+      doc.font('Helvetica-Bold').fontSize(9).fillColor('#047857').text(order.orderNumber);
+      for (const item of order.items || []) {
+        const rowY = doc.y;
+        const amount = (Number(item.price) * Number(item.qty)).toFixed(2);
+        doc.font('Helvetica').fontSize(9).fillColor('#0F172A').text(
+          `${Number(item.qty)} x ${item.name || 'Item'}`,
+          margin,
+          rowY,
+          { width: width - amountWidth - 8 }
+        );
+        doc.text(`INR ${amount}`, amountX, rowY, { width: amountWidth, align: 'right' });
+        doc.moveDown(0.35);
+      }
+      doc.moveDown(0.3);
+    }
+
+    doc.moveDown(0.4);
+    doc.moveTo(margin, doc.y).lineTo(doc.page.width - margin, doc.y).strokeColor('#CBD5E1').stroke();
+    doc.moveDown(0.6);
+    const totals = [
+      ['Subtotal', session.subtotal],
+      ['Discount', -session.discountAmount],
+      [`Tax (${Number(session.taxRate).toFixed(2)}%)`, session.taxAmount],
+      ['TOTAL PAID', session.finalTotal],
+    ];
+    for (const [label, amount] of totals) {
+      const rowY = doc.y;
+      const isTotal = label === 'TOTAL PAID';
+      doc
+        .font(isTotal ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(isTotal ? 12 : 10)
+        .fillColor(isTotal ? '#047857' : '#334155')
+        .text(label, margin, rowY);
+      doc.text(`INR ${Number(amount).toFixed(2)}`, amountX, rowY, {
+        width: amountWidth,
+        align: 'right',
+      });
+      doc.moveDown(0.55);
+    }
+    doc.moveDown(0.4);
+    doc
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor('#64748B')
+      .text(`Payment method: ${session.paymentMethod || 'other'}`, { align: 'center' });
+    doc.end();
+  });
+}
+
+module.exports = { generateOrderBillPdfBuffer, generateSessionBillPdfBuffer };

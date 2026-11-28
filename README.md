@@ -87,8 +87,12 @@ NODE_ENV=production
 DATABASE_URL=postgresql://postgres.project-ref:PASSWORD@pooler-host.supabase.com:6543/postgres
 DATABASE_SSL=true
 JWT_SECRET=<long-random-secret>
-CLIENT_URL=https://your-render-service.onrender.com
+CLIENT_URL=https://hotelqr.onrender.com
 ```
+
+`CLIENT_URL` is the public client base. Table QR codes open
+`https://hotelqr.onrender.com/menu/<hotelId>/<tableId>` so the menu can identify
+the hotel and table; the root URL alone is not a table scanner link.
 
 Use the Supabase PostgreSQL **pooler** connection string, not a local socket or a local `localhost` URL. Percent-encode passwords containing `$`, `#`, or other URL-reserved characters. Configure Cloudflare R2 variables for persistent uploads on Render; its local filesystem is ephemeral.
 

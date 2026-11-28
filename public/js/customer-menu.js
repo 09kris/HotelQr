@@ -8,6 +8,8 @@
   const state = {
     hotel: null,
     table: null,
+    session: null,
+    sessionOrders: [],
     categories: [],
     items: [],
     selectedCategory: 'ALL',
@@ -19,6 +21,14 @@
     modalVariants: {},
     viewOnly: false, // true when tableId === '' or ordering disabled
   };
+
+  function canOrder() {
+    return (
+      !state.viewOnly &&
+      state.session &&
+      state.session.status === 'active'
+    );
+  }
 
   function makeCartKey(menuItemId, variants) {
     const vKey = [...variants]
@@ -53,9 +63,12 @@
   }
 
   function renderStickyCart() {
-    if (state.viewOnly) return; // never show cart in view-only mode
     const bar = document.getElementById('sticky-cart-bar');
     const text = document.getElementById('sticky-cart-text');
+    if (!canOrder()) {
+      bar.classList.add('hidden');
+      return;
+    }
     const count = state.cart.reduce((s, i) => s + i.qty, 0);
     const total = state.cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
 
@@ -123,7 +136,7 @@
 
         return `
           <div data-item-id="${escapeHtml(item._id)}" class="menu-card bg-white rounded-2xl border border-slate-200 p-3.5 flex gap-3.5 items-stretch shadow-xs transition ${
-          item.isAvailable && !state.viewOnly ? 'cursor-pointer hover:border-emerald-300' : 'opacity-65'
+          item.isAvailable && canOrder() ? 'cursor-pointer hover:border-emerald-300' : 'opacity-65'
         }">
             <div class="flex-1 min-w-0 flex flex-col justify-between">
               <div>
@@ -137,10 +150,12 @@
               <div class="mt-3 flex items-center justify-between">
                 <span class="font-display font-bold text-slate-900 text-base">₹${Number(item.price).toFixed(0)}</span>
                 ${ 
-                  item.isAvailable && !state.viewOnly
+                  item.isAvailable && canOrder()
                     ? `<button type="button" data-quick-add="${escapeHtml(item._id)}" class="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition">+ Add</button>`
                     : item.isAvailable && state.viewOnly
                       ? `<span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-600 text-xs font-semibold">View Only</span>`
+                      : item.isAvailable
+                        ? `<span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold">Ordering Paused</span>`
                       : `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold">Unavailable</span>`
                 }
               </div>
@@ -152,14 +167,14 @@
 
     list.querySelectorAll('.menu-card').forEach((card) => {
       const item = state.items.find((i) => i._id === card.dataset.itemId);
-      if (!item || !item.isAvailable || state.viewOnly) return;
+      if (!item || !item.isAvailable || !canOrder()) return;
       card.onclick = () => openItemModal(item);
     });
 
     list.querySelectorAll('[data-quick-add]').forEach((btn) => {
       btn.onclick = (e) => {
         e.stopPropagation();
-        if (state.viewOnly) return;
+        if (!canOrder()) return;
         const item = state.items.find((i) => i._id === btn.dataset.quickAdd);
         if (!item || !item.isAvailable) return;
         if (item.variants && item.variants.length > 0) {
@@ -172,6 +187,86 @@
     });
   }
 
+  function renderSessionOrders() {
+    const section = document.getElementById('session-orders');
+    if (!state.session || state.viewOnly) {
+      section.classList.add('hidden');
+      return;
+    }
+
+    const paused = state.session.status !== 'active';
+    const statusText =
+      state.session.status === 'bill_requested'
+        ? 'Bill requested — new orders are paused.'
+        : state.session.status === 'closed'
+          ? 'This table session is closed.'
+          : 'You can place additional orders in this session.';
+    section.classList.remove('hidden');
+    section.innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display font-bold text-lg text-slate-900">Your table orders</h2>
+            <p class="mt-1 text-xs ${paused ? 'text-amber-700' : 'text-slate-500'}">${escapeHtml(statusText)}</p>
+          </div>
+          ${
+            !paused && state.sessionOrders.length
+              ? '<button id="request-session-bill" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Request Bill</button>'
+              : ''
+          }
+        </div>
+        ${
+          state.sessionOrders.length
+            ? `<div class="mt-4 divide-y divide-slate-100">
+              ${state.sessionOrders
+                .map(
+                  (order) => `
+                    <div class="py-3 flex items-start justify-between gap-3">
+                      <div>
+                        <p class="text-sm font-bold text-slate-800">${escapeHtml(order.orderNumber)}</p>
+                        <p class="mt-1 text-xs text-slate-500">${(order.items || [])
+                          .map((item) => `${Number(item.qty)} × ${escapeHtml(item.name)}`)
+                          .join(', ')}</p>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <p class="text-sm font-semibold text-slate-800">₹${Number(order.totalAmount).toFixed(2)}</p>
+                        <p class="mt-1 text-xs text-slate-500">${escapeHtml(order.status)}</p>
+                      </div>
+                    </div>`
+                )
+                .join('')}
+            </div>`
+            : '<p class="mt-4 text-sm text-slate-500">No orders have been placed yet.</p>'
+        }
+      </div>`;
+
+    const requestButton = document.getElementById('request-session-bill');
+    if (requestButton) {
+      requestButton.onclick = async () => {
+        requestButton.disabled = true;
+        requestButton.textContent = 'Requesting...';
+        try {
+          const data = await apiFetch(`/orders/sessions/${state.session.id}/request-bill`, {
+            method: 'POST',
+            public: true,
+            body: { hotelId },
+          });
+          state.session = data.session;
+          state.sessionOrders = data.orders || [];
+          state.cart = [];
+          renderItems();
+          renderStickyCart();
+          renderSessionOrders();
+          showToast('Bill requested. New orders are paused.', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not request the bill', 'error');
+          requestButton.disabled = false;
+          requestButton.textContent = 'Request Bill';
+        }
+      };
+    }
+  }
+
   function updateModalButtonPrice() {
     if (!state.activeItem) return;
     const delta = Object.values(state.modalVariants).reduce((s, v) => s + (Number(v.priceDelta) || 0), 0);
@@ -181,6 +276,7 @@
   }
 
   function openItemModal(item) {
+    if (!canOrder()) return;
     state.activeItem = item;
     state.modalQty = 1;
     state.modalVariants = {};
@@ -248,7 +344,7 @@
   }
 
   function renderCartModal() {
-    if (state.viewOnly) return;
+    if (!canOrder()) return;
     document.getElementById('cart-subtitle').textContent = `${state.hotel.name} • ${state.table ? state.table.label : ''}`;
     const container = document.getElementById('cart-items-container');
     const total = state.cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
@@ -344,7 +440,7 @@
     updateModalButtonPrice();
   };
   document.getElementById('modal-add-btn').onclick = () => {
-    if (!state.activeItem) return;
+    if (!state.activeItem || !canOrder()) return;
     addToCart(
       state.activeItem,
       state.modalQty,
@@ -367,7 +463,7 @@
   };
 
   document.getElementById('place-order-btn').onclick = async () => {
-    if (!state.cart.length) return;
+    if (!state.cart.length || !canOrder()) return;
     const btn = document.getElementById('place-order-btn');
     btn.disabled = true;
     btn.textContent = 'Placing Order...';
@@ -378,6 +474,7 @@
         body: {
           hotelId,
           tableId,
+          sessionId: state.session.id,
           items: state.cart.map((c) => ({
             menuItemId: c.menuItemId,
             qty: c.qty,
@@ -391,7 +488,13 @@
       });
       state.cart = [];
       showToast(`Order ${data.order.orderNumber} placed!`, 'success');
-      window.location.href = `/menu/${hotelId}/${tableId}/order/${data.order._id}`;
+      state.sessionOrders.push(data.order);
+      renderStickyCart();
+      renderSessionOrders();
+      document.getElementById('cart-modal').classList.add('hidden');
+      document.getElementById('cart-modal').classList.remove('flex');
+      btn.disabled = false;
+      btn.textContent = 'Place Order';
     } catch (err) {
       showToast(err.message || 'Could not place order', 'error');
       btn.disabled = false;
@@ -409,6 +512,8 @@
       const data = await apiFetch(endpoint, { public: true });
       state.hotel = data.hotel;
       state.table = data.table || null;
+      state.session = data.tableSession || null;
+      state.sessionOrders = data.sessionOrders || [];
       state.categories = data.categories || [];
       state.items = data.items || [];
 
@@ -445,6 +550,34 @@
 
       renderCategories();
       renderItems();
+      renderSessionOrders();
+      renderStickyCart();
+      if (state.session) {
+        window.setInterval(async () => {
+          try {
+            const latest = await apiFetch(
+              `/public/sessions/${state.session.id}?hotelId=${encodeURIComponent(hotelId)}`,
+              { public: true }
+            );
+            const previousStatus = state.session.status;
+            state.session = latest.session;
+            state.sessionOrders = latest.orders || [];
+            if (previousStatus === 'active' && state.session.status !== 'active') {
+              state.cart = [];
+              ['cart-modal', 'item-modal'].forEach((modalId) => {
+                document.getElementById(modalId).classList.add('hidden');
+                document.getElementById(modalId).classList.remove('flex');
+              });
+              showToast('Billing has started; new orders are paused.', 'info');
+            }
+            renderItems();
+            renderSessionOrders();
+            renderStickyCart();
+          } catch (err) {
+            showToast(err.message || 'Could not refresh table session', 'error');
+          }
+        }, 12000);
+      }
     } catch (err) {
       document.getElementById('menu-loading').classList.add('hidden');
       const errBox = document.getElementById('menu-error');
