@@ -687,13 +687,13 @@ router.patch('/:id/status', async (req, res, next) => {
        SET status = $3,
            items = $4::jsonb,
            completed_at = CASE
-             WHEN $3 = 'Completed' THEN COALESCE(completed_at, NOW())
+             WHEN $5::boolean THEN COALESCE(completed_at, NOW())
              ELSE NULL
            END,
            updated_at = NOW()
        WHERE hotel_id = $1 AND id = $2
        RETURNING *`,
-      [req.hotelId, req.params.id, status, JSON.stringify(items)]
+      [req.hotelId, req.params.id, status, JSON.stringify(items), status === 'Completed']
     );
 
     await client.query('COMMIT');

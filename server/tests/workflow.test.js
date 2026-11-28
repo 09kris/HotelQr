@@ -264,6 +264,58 @@ test('staff can mark an individual item ready and the order becomes ready', asyn
   }
 });
 
+test('marking an order preparing uses a boolean completion parameter', async () => {
+  const originalPool = getPool();
+  const order = {
+    ...makeOrder(),
+    status: 'Placed',
+    items: [{ menuItemId, name: 'Salad', price: 25, qty: 1, status: 'Placed' }],
+  };
+  let updateQuery;
+  const client = {
+    async query(sql, params = []) {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FROM orders')) return { rows: [order] };
+      if (sql.includes('UPDATE orders')) {
+        updateQuery = { sql, params };
+        return {
+          rows: [{ ...order, status: params[2], items: JSON.parse(params[3]) }],
+        };
+      }
+      throw new Error(`Unexpected order status query: ${sql}`);
+    },
+    release() {},
+  };
+  setPool({
+    query: async (sql) =>
+      sql.includes('FROM hotels')
+        ? { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] }
+        : Promise.reject(new Error(`Unexpected pool query: ${sql}`)),
+    connect: async () => client,
+  });
+
+  try {
+    const token = signToken({
+      userId,
+      hotelId,
+      role: 'staff',
+      name: 'Hotel Staff',
+      email: 'staff@example.com',
+    });
+    const response = await request(createApp())
+      .patch(`/api/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'Preparing' });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.status, 'Preparing');
+    assert.match(updateQuery.sql, /WHEN \$5::boolean/);
+    assert.equal(updateQuery.params[2], 'Preparing');
+    assert.equal(updateQuery.params[4], false);
+  } finally {
+    setPool(originalPool);
+  }
+});
+
 test('cashier payment closes a served session and stores the final total', async () => {
   const originalPool = getPool();
   const calls = [];
