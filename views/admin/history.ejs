@@ -143,6 +143,7 @@
             (group) => {
               const isCompletedSession =
                 group.sessionId && group.orders.every((order) => order.status === 'Completed');
+              const isPendingSession = group.sessionId && !isCompletedSession;
               const orderDescription = group.sessionId
                 ? `${group.orders.length} ${group.orders.length === 1 ? 'order' : 'orders'} · ${group.orders.map((order) => escapeHtml(order.orderNumber)).join(', ')}`
                 : escapeHtml(group.orders[0].orderNumber);
@@ -163,12 +164,12 @@
               const billAction = group.sessionId
                 ? isCompletedSession
                   ? `<button type="button" data-download-session="${escapeHtml(group.sessionId)}" data-table-label="${escapeHtml(group.tableLabel)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">Download Receipt</button>`
-                  : '<span class="text-xs text-slate-400">Available after payment</span>'
+                  : '<span class="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold">Awaiting Payment</span>'
                 : `<button type="button" data-download-order="${escapeHtml(group.orders[0]._id)}" data-order-number="${escapeHtml(group.orders[0].orderNumber)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">Generate &amp; Download</button>`;
               return `
             <tr class="hover:bg-slate-50">
               <td class="px-6 py-3.5">
-                <p class="font-bold text-slate-900">${group.sessionId ? 'Table Session' : 'Standalone Order'}</p>
+                <p class="font-bold text-slate-900">${group.sessionId ? (isPendingSession ? 'Session (Pending Payment)' : 'Table Session') : 'Standalone Order'}</p>
                 <p class="mt-1 text-xs text-slate-500">${orderDescription}</p>
               </td>
               <td class="px-6 py-3.5 text-slate-700">${escapeHtml(group.tableLabel)}</td>

@@ -124,6 +124,7 @@ function mapOrder(row) {
       status: item.status || row.status,
     })),
     status: row.status,
+    statusHistory: Array.isArray(row.status_history) ? row.status_history : [],
     totalAmount: Number(row.total_amount),
     completedAt: row.completed_at,
     createdAt: row.created_at,

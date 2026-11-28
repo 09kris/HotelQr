@@ -685,10 +685,18 @@ router.patch('/:id/status', async (req, res, next) => {
       ...item,
       status,
     }));
+    const statusHistory = Array.isArray(current.status_history) ? current.status_history : [];
+    statusHistory.push({
+      status,
+      userId: req.user.userId,
+      userName: req.user.name || req.user.email || req.user.userId,
+      at: new Date().toISOString(),
+    });
     const { rows } = await client.query(
       `UPDATE orders
        SET status = $3,
            items = $4::jsonb,
+           status_history = $6::jsonb,
            completed_at = CASE
              WHEN $5::boolean THEN COALESCE(completed_at, NOW())
              ELSE NULL
@@ -696,7 +704,7 @@ router.patch('/:id/status', async (req, res, next) => {
            updated_at = NOW()
        WHERE hotel_id = $1 AND id = $2
        RETURNING *`,
-      [req.hotelId, req.params.id, status, JSON.stringify(items), status === 'Completed']
+      [req.hotelId, req.params.id, status, JSON.stringify(items), status === 'Completed', JSON.stringify(statusHistory)]
     );
 
     await client.query('COMMIT');
@@ -799,12 +807,21 @@ router.patch('/:id/items/:itemIndex/status', async (req, res, next) => {
         : itemStatuses.includes('Ready')
           ? 'Ready'
           : 'Served';
+    const statusHistory = Array.isArray(current.status_history) ? current.status_history : [];
+    if (orderStatus !== current.status) {
+      statusHistory.push({
+        status: orderStatus,
+        userId: req.user.userId,
+        userName: req.user.name || req.user.email || req.user.userId,
+        at: new Date().toISOString(),
+      });
+    }
     const { rows } = await client.query(
       `UPDATE orders
-       SET status = $3, items = $4::jsonb, updated_at = NOW()
+       SET status = $3, items = $4::jsonb, status_history = $5::jsonb, updated_at = NOW()
        WHERE hotel_id = $1 AND id = $2
        RETURNING *`,
-      [req.hotelId, req.params.id, orderStatus, JSON.stringify(items)]
+      [req.hotelId, req.params.id, orderStatus, JSON.stringify(items), JSON.stringify(statusHistory)]
     );
     await client.query('COMMIT');
     inTransaction = false;

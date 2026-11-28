@@ -285,6 +285,14 @@
                              </div>`
                           : ''
                       }
+                      ${
+                        userRole === 'admin' && order.statusHistory?.length
+                          ? `<div class="text-[11px] text-slate-500 space-y-0.5 border-t border-slate-100 pt-2">
+                               <p class="font-semibold text-slate-600 mb-1">Status History</p>
+                               ${order.statusHistory.map((h) => `<p>${escapeHtml(h.status)} — ${escapeHtml(h.userName)} · ${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>`).join('')}
+                             </div>`
+                          : ''
+                      }
                       <div class="flex items-center gap-2">
                         ${
                           next
