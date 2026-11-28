@@ -141,3 +141,15 @@ CREATE INDEX IF NOT EXISTS idx_orders_hotel_created ON orders (hotel_id, created
 CREATE INDEX IF NOT EXISTS idx_orders_hotel_status ON orders (hotel_id, status);
 CREATE INDEX IF NOT EXISTS idx_orders_hotel_session ON orders (hotel_id, session_id);
 
+CREATE TABLE IF NOT EXISTS role_permissions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hotel_id UUID NOT NULL REFERENCES hotels(id) ON DELETE CASCADE,
+  staff_type VARCHAR(20) NOT NULL CHECK (staff_type IN ('kitchen', 'waiter', 'kitchen_waiter', 'manager')),
+  page_permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  allowed_statuses JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (hotel_id, staff_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_role_permissions_hotel ON role_permissions (hotel_id);
+

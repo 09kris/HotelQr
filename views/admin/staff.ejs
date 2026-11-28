@@ -5,6 +5,13 @@
     <p class="text-sm text-slate-500">Add kitchen/waiter staff accounts scoped to your hotel</p>
   </div>
 
+  <div class="space-y-6">
+    <div class="bg-white rounded-3xl border border-slate-200 p-6">
+      <h2 class="font-display font-bold text-lg text-slate-900 mb-1">Role Default Permissions</h2>
+      <p class="text-xs text-slate-500 mb-4">Set default page access and order status permissions for each staff role. These are pre-filled when creating new staff.</p>
+      <div id="role-defaults-list" class="space-y-4">Loading...</div>
+    </div>
+
   <div class="grid lg:grid-cols-3 gap-6">
     <form id="add-staff-form" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 h-fit">
       <h2 class="font-display font-bold text-lg text-slate-900">Add Team Member</h2>
@@ -66,6 +73,7 @@
       <h2 class="font-display font-bold text-lg text-slate-900 mb-4">Team Accounts</h2>
       <div id="staff-list" class="divide-y divide-slate-100 text-sm">Loading...</div>
     </div>
+  </div>
   </div>
 </div>
 <%- include('../partials/admin-shell-end') %>
@@ -159,13 +167,22 @@
 
         list.querySelectorAll('[data-staff-type]').forEach((select) => {
           select.onchange = async () => {
+            const memberId = select.dataset.staffType;
+            const def = roleDefaults[select.value];
+            if (def) {
+              list.querySelectorAll(`[data-perm-cb][data-member="${memberId}"]`).forEach((cb) => {
+                cb.checked = def.pagePermissions.includes(cb.value);
+              });
+              list.querySelectorAll(`[data-status-cb][data-member="${memberId}"]`).forEach((cb) => {
+                cb.checked = def.allowedStatuses.includes(cb.value);
+              });
+            }
             try {
-              await apiFetch(`/staff/${select.dataset.staffType}`, {
+              await apiFetch(`/staff/${memberId}`, {
                 method: 'PATCH',
                 body: { staffType: select.value },
               });
               showToast('Staff type updated', 'success');
-              loadStaff();
             } catch (err) {
               showToast(err.message, 'error');
               loadStaff();
@@ -226,17 +243,98 @@
       }
     }
 
+    // roleDefaults loaded from server (role_permissions table)
+    let roleDefaults = {};
+
+    async function loadRoleDefaults() {
+      try {
+        const { rolePermissions } = await apiFetch('/role-permissions');
+        roleDefaults = Object.fromEntries(rolePermissions.map((r) => [r.staffType, r]));
+        renderRoleDefaults(rolePermissions);
+      } catch (err) {
+        showToast('Could not load role defaults', 'error');
+      }
+    }
+
+    const ROLE_TYPE_LABELS = {
+      kitchen: 'Kitchen', waiter: 'Waiter',
+      kitchen_waiter: 'Kitchen & Waiter', manager: 'Manager',
+    };
+
+    function renderRoleDefaults(rolePermissions) {
+      const container = document.getElementById('role-defaults-list');
+      container.innerHTML = rolePermissions.map((r) => `
+        <div class="border border-slate-100 rounded-2xl p-4 space-y-3">
+          <p class="text-sm font-bold text-slate-800">${ROLE_TYPE_LABELS[r.staffType] || r.staffType}</p>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Page Access</p>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${ALL_PAGES.map((page) => `
+                  <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" data-rd-page data-role="${r.staffType}" value="${page}" ${r.pagePermissions.includes(page) ? 'checked' : ''} class="rounded" />
+                    ${PAGE_LABELS[page]}
+                  </label>`).join('')}
+              </div>
+            </div>
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Order Status Permissions</p>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${ALL_STATUSES.map((s) => `
+                  <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" data-rd-status data-role="${r.staffType}" value="${s}" ${r.allowedStatuses.includes(s) ? 'checked' : ''} class="rounded" />
+                    ${STATUS_LABELS[s]}
+                  </label>`).join('')}
+              </div>
+            </div>
+          </div>
+          <button type="button" data-save-role-default="${r.staffType}" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">Save Defaults</button>
+        </div>`).join('');
+
+      container.querySelectorAll('[data-save-role-default]').forEach((btn) => {
+        btn.onclick = async () => {
+          const staffType = btn.dataset.saveRoleDefault;
+          const pages = [...container.querySelectorAll(`[data-rd-page][data-role="${staffType}"]:checked`)].map((cb) => cb.value);
+          const statuses = [...container.querySelectorAll(`[data-rd-status][data-role="${staffType}"]:checked`)].map((cb) => cb.value);
+          try {
+            const { rolePermission } = await apiFetch('/role-permissions', {
+              method: 'PUT',
+              body: { staffType, pagePermissions: pages, allowedStatuses: statuses },
+            });
+            roleDefaults[staffType] = rolePermission;
+            showToast(`Defaults saved for ${ROLE_TYPE_LABELS[staffType]}`, 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        };
+      });
+    }
+
     const addStaffForm = document.getElementById('add-staff-form');
     const roleSelect = addStaffForm.querySelector('[name="role"]');
+    const staffTypeSelect = addStaffForm.querySelector('[name="staffType"]');
     const staffTypeField = document.getElementById('staff-type-field');
     const pagePermissionsField = document.getElementById('page-permissions-field');
     const statusPermissionsField = document.getElementById('status-permissions-field');
+
+    function applyRoleDefaults(staffType) {
+      const def = roleDefaults[staffType];
+      if (!def) return;
+      addStaffForm.querySelectorAll('[name="pagePermissions"]').forEach((cb) => {
+        cb.checked = def.pagePermissions.includes(cb.value);
+      });
+      addStaffForm.querySelectorAll('[name="allowedStatuses"]').forEach((cb) => {
+        cb.checked = def.allowedStatuses.includes(cb.value);
+      });
+    }
+
     roleSelect.onchange = () => {
       const isStaff = roleSelect.value === 'staff';
       staffTypeField.classList.toggle('hidden', !isStaff);
       pagePermissionsField.classList.toggle('hidden', !isStaff);
       statusPermissionsField.classList.toggle('hidden', !isStaff);
     };
+    staffTypeSelect.onchange = () => applyRoleDefaults(staffTypeSelect.value);
     roleSelect.onchange();
 
     addStaffForm.onsubmit = async (e) => {
@@ -249,6 +347,7 @@
         await apiFetch('/staff', { method: 'POST', body });
         e.target.reset();
         roleSelect.onchange();
+        applyRoleDefaults(staffTypeSelect.value);
         showToast('Team member created', 'success');
         loadStaff();
       } catch (err) {
@@ -256,7 +355,11 @@
       }
     };
 
-    window.HotelAdminAuth.ready.then((s) => s && loadStaff());
+    window.HotelAdminAuth.ready.then((s) => {
+      if (!s) return;
+      loadRoleDefaults();
+      loadStaff();
+    });
   })();
 </script>
 </body>

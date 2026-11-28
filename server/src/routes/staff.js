@@ -6,6 +6,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { requireTenantScope } = require('../middleware/tenantScope');
 const { tenantQuery, mapUser } = require('../utils/tenantRepo');
 const { assertValidUuid } = require('../utils/validate');
+const { SYSTEM_DEFAULTS } = require('./rolePermissions');
 
 const router = express.Router();
 
@@ -63,12 +64,35 @@ router.post('/', async (req, res, next) => {
   try {
     const data = createStaffSchema.parse(req.body);
     const email = data.email.toLowerCase();
+
+    // Look up hotel's custom role defaults, fall back to system defaults
+    let roleDefault = { pagePermissions: [], allowedStatuses: [] };
+    if (data.role === 'staff') {
+      const rpRes = await tenantQuery(
+        req.hotelId,
+        'SELECT page_permissions, allowed_statuses FROM role_permissions WHERE hotel_id = $1 AND staff_type = $2 LIMIT 1',
+        [data.staffType]
+      );
+      if (rpRes.rows[0]) {
+        roleDefault = {
+          pagePermissions: Array.isArray(rpRes.rows[0].page_permissions) ? rpRes.rows[0].page_permissions : [],
+          allowedStatuses: Array.isArray(rpRes.rows[0].allowed_statuses) ? rpRes.rows[0].allowed_statuses : [],
+        };
+      } else {
+        roleDefault = SYSTEM_DEFAULTS[data.staffType] || roleDefault;
+      }
+    }
+
     const pagePerms = data.role === 'admin'
       ? ALL_PAGES
-      : data.staffType === 'manager' && !data.pagePermissions?.length
-        ? MANAGER_PAGES
-        : (data.pagePermissions || []);
-    const statusPerms = data.role === 'admin' ? ALL_STATUSES : (data.allowedStatuses || []);
+      : data.pagePermissions?.length
+        ? data.pagePermissions
+        : roleDefault.pagePermissions;
+    const statusPerms = data.role === 'admin'
+      ? ALL_STATUSES
+      : data.allowedStatuses?.length
+        ? data.allowedStatuses
+        : roleDefault.allowedStatuses;
 
     const existing = await getPool().query('SELECT id FROM users WHERE email = $1 LIMIT 1', [
       email,
@@ -123,7 +147,9 @@ router.patch('/:id', async (req, res, next) => {
       ? ALL_STATUSES
       : data.allowedStatuses !== undefined
         ? data.allowedStatuses
-        : existingStatuses;
+        : data.staffType !== undefined  // staffType changed but no explicit statuses → reset to defaults
+          ? []
+          : existingStatuses;
 
     const { rows } = await tenantQuery(
       req.hotelId,

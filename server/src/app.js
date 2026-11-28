@@ -11,6 +11,7 @@ const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const hotelRoutes = require('./routes/hotels');
 const staffRoutes = require('./routes/staff');
+const { router: rolePermissionsRoutes } = require('./routes/rolePermissions');
 const categoryRoutes = require('./routes/categories');
 const menuItemRoutes = require('./routes/menuItems');
 const tableRoutes = require('./routes/tables');
@@ -60,6 +61,7 @@ function createApp() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/hotels', hotelRoutes);
   app.use('/api/staff', staffRoutes);
+  app.use('/api/role-permissions', rolePermissionsRoutes);
   app.use('/api/categories', categoryRoutes);
   app.use('/api/menu-items', menuItemRoutes);
   app.use('/api/tables', tableRoutes);
