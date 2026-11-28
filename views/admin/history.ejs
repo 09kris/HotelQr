@@ -28,7 +28,7 @@
       <table class="w-full text-left text-sm">
         <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
           <tr>
-            <th class="px-6 py-3">Session / Order</th>
+            <th class="px-6 py-3">Order / Sub Order</th>
             <th class="px-6 py-3">Table</th>
             <th class="px-6 py-3">Items</th>
             <th class="px-6 py-3">Status</th>
@@ -126,10 +126,10 @@
         const standaloneCount = groups.length - sessionCount;
         document.getElementById('hist-count').textContent =
           sessionCount && standaloneCount
-            ? `${sessionCount} sessions, ${standaloneCount} standalone orders`
+            ? `${sessionCount} ${sessionCount === 1 ? 'order' : 'orders'}, ${standaloneCount} standalone`
             : sessionCount
-              ? `${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'} (${orders.length} orders)`
-              : `${standaloneCount} ${standaloneCount === 1 ? 'order' : 'orders'}`;
+              ? `${sessionCount} ${sessionCount === 1 ? 'order' : 'orders'} (${orders.length} sub orders)`
+              : `${standaloneCount} standalone ${standaloneCount === 1 ? 'order' : 'orders'}`;
         const sum = groups.reduce((total, group) => total + group.totalAmount, 0);
         document.getElementById('hist-sum').textContent = `Total: ₹${sum.toFixed(2)}`;
 
@@ -145,7 +145,7 @@
                 group.sessionId && group.orders.every((order) => order.status === 'Completed');
               const isPendingSession = group.sessionId && !isCompletedSession;
               const orderDescription = group.sessionId
-                ? `${group.orders.length} ${group.orders.length === 1 ? 'order' : 'orders'} · ${group.orders.map((order) => escapeHtml(order.orderNumber)).join(', ')}`
+                ? `${group.orders.length} ${group.orders.length === 1 ? 'sub order' : 'sub orders'} · ${group.orders.map((order) => escapeHtml(order.orderNumber)).join(', ')}`
                 : escapeHtml(group.orders[0].orderNumber);
               const itemsHtml = group.items
                 .map(
@@ -169,7 +169,7 @@
               return `
             <tr class="hover:bg-slate-50">
               <td class="px-6 py-3.5">
-                <p class="font-bold text-slate-900">${group.sessionId ? (isPendingSession ? 'Session (Pending Payment)' : 'Table Session') : 'Standalone Order'}</p>
+                <p class="font-bold text-slate-900">${group.sessionId ? (isPendingSession ? 'Order (Pending Payment)' : 'Order') : 'Standalone Order'}</p>
                 <p class="mt-1 text-xs text-slate-500">${orderDescription}</p>
               </td>
               <td class="px-6 py-3.5 text-slate-700">${escapeHtml(group.tableLabel)}</td>
