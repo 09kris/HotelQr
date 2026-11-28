@@ -209,6 +209,45 @@ test('final session receipt is generated as a PDF', async () => {
   assert.ok(pdf.includes(Buffer.from('%%EOF')));
 });
 
+test('completed table session history downloads one session receipt', async () => {
+  const originalPool = getPool();
+  const session = makeSession('closed');
+  const order = { ...makeOrder(), status: 'Completed' };
+  setPool({
+    async query(sql) {
+      if (sql.includes('FROM hotels')) {
+        return { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] };
+      }
+      if (sql.includes('FROM table_sessions')) return { rows: [session] };
+      if (sql.includes('FROM orders')) return { rows: [order] };
+      throw new Error(`Unexpected session receipt query: ${sql}`);
+    },
+  });
+
+  try {
+    const token = signToken({
+      userId,
+      hotelId,
+      role: 'admin',
+      name: 'Hotel Admin',
+      email: 'admin@example.com',
+    });
+    const response = await request(createApp())
+      .get(`/api/orders/sessions/${sessionId}/bill`)
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.equal(response.status, 200);
+    assert.match(response.headers['content-type'], /application\/pdf/);
+    assert.match(
+      response.headers['content-disposition'],
+      /attachment; filename="Table-Table-1-receipt\.pdf"/
+    );
+    assert.ok(response.body.subarray(0, 5).equals(Buffer.from('%PDF-')));
+  } finally {
+    setPool(originalPool);
+  }
+});
+
 test('all account types use the shared sign-in page', async () => {
   const app = createApp();
   const login = await request(app).get('/login');

@@ -28,13 +28,13 @@
       <table class="w-full text-left text-sm">
         <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
           <tr>
-            <th class="px-6 py-3">Order</th>
+            <th class="px-6 py-3">Session / Order</th>
             <th class="px-6 py-3">Table</th>
             <th class="px-6 py-3">Items</th>
             <th class="px-6 py-3">Status</th>
             <th class="px-6 py-3">Amount</th>
             <th class="px-6 py-3">Created</th>
-            <th class="px-6 py-3">Bill</th>
+            <th class="px-6 py-3">Bill / Receipt</th>
           </tr>
         </thead>
         <tbody id="hist-tbody" class="divide-y divide-slate-100"></tbody>
@@ -47,6 +47,69 @@
   (function () {
     const { apiFetch, showToast, escapeHtml, statusBadgeHtml } = window.HotelQR;
 
+    function consolidateItems(orders) {
+      const itemsByKey = new Map();
+      for (const order of orders) {
+        for (const item of order.items || []) {
+          const variants = (item.selectedVariants || []).map((variant) => ({
+            groupName: variant.groupName || '',
+            name: variant.name || '',
+            priceDelta: Number(variant.priceDelta) || 0,
+          }));
+          const price = Number(item.price) || 0;
+          const notes = (item.notes || '').trim();
+          const key = JSON.stringify([
+            item.menuItemId || item.name || '',
+            item.name || '',
+            price,
+            variants,
+            notes,
+          ]);
+          const existing = itemsByKey.get(key);
+          if (existing) {
+            existing.qty += Number(item.qty) || 0;
+          } else {
+            itemsByKey.set(key, {
+              ...item,
+              price,
+              qty: Number(item.qty) || 0,
+              variants,
+              notes,
+            });
+          }
+        }
+      }
+      return [...itemsByKey.values()];
+    }
+
+    function groupOrdersBySession(orders) {
+      const groups = new Map();
+      for (const order of orders) {
+        const key = order.sessionId ? `session:${order.sessionId}` : `order:${order._id}`;
+        let group = groups.get(key);
+        if (!group) {
+          group = {
+            sessionId: order.sessionId,
+            tableLabel: order.tableLabel,
+            createdAt: order.createdAt,
+            orders: [],
+            totalAmount: 0,
+          };
+          groups.set(key, group);
+        }
+        group.orders.push(order);
+        group.totalAmount += Number(order.totalAmount) || 0;
+        if (new Date(order.createdAt) < new Date(group.createdAt)) {
+          group.createdAt = order.createdAt;
+        }
+      }
+      return [...groups.values()].map((group) => ({
+        ...group,
+        items: consolidateItems(group.orders),
+        statuses: [...new Set(group.orders.map((order) => order.status))],
+      }));
+    }
+
     async function loadHistory() {
       const params = new URLSearchParams();
       const from = document.getElementById('hist-from').value;
@@ -58,32 +121,67 @@
 
       try {
         const { orders } = await apiFetch(`/orders?${params.toString()}`);
-        document.getElementById('hist-count').textContent = `${orders.length} orders`;
-        const sum = orders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+        const groups = groupOrdersBySession(orders);
+        const sessionCount = groups.filter((group) => group.sessionId).length;
+        const standaloneCount = groups.length - sessionCount;
+        document.getElementById('hist-count').textContent =
+          sessionCount && standaloneCount
+            ? `${sessionCount} sessions, ${standaloneCount} standalone orders`
+            : sessionCount
+              ? `${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'} (${orders.length} orders)`
+              : `${standaloneCount} ${standaloneCount === 1 ? 'order' : 'orders'}`;
+        const sum = groups.reduce((total, group) => total + group.totalAmount, 0);
         document.getElementById('hist-sum').textContent = `Total: ₹${sum.toFixed(2)}`;
 
         const tbody = document.getElementById('hist-tbody');
-        if (!orders.length) {
+        if (!groups.length) {
           tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">No matching orders found.</td></tr>';
           return;
         }
-        tbody.innerHTML = orders
+        tbody.innerHTML = groups
           .map(
-            (o) => `
+            (group) => {
+              const isCompletedSession =
+                group.sessionId && group.orders.every((order) => order.status === 'Completed');
+              const orderDescription = group.sessionId
+                ? `${group.orders.length} ${group.orders.length === 1 ? 'order' : 'orders'} · ${group.orders.map((order) => escapeHtml(order.orderNumber)).join(', ')}`
+                : escapeHtml(group.orders[0].orderNumber);
+              const itemsHtml = group.items
+                .map(
+                  (item) => `
+                    <div>
+                      <span>${item.qty}× ${escapeHtml(item.name)}</span>
+                      ${
+                        item.variants.length
+                          ? `<span class="block text-[11px] text-slate-500">${item.variants.map((variant) => `${escapeHtml(variant.groupName)}: ${escapeHtml(variant.name)}`).join(', ')}</span>`
+                          : ''
+                      }
+                      ${item.notes ? `<span class="block text-[11px] text-amber-700">Note: ${escapeHtml(item.notes)}</span>` : ''}
+                    </div>`
+                )
+                .join('');
+              const billAction = group.sessionId
+                ? isCompletedSession
+                  ? `<button type="button" data-download-session="${escapeHtml(group.sessionId)}" data-table-label="${escapeHtml(group.tableLabel)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">Download Receipt</button>`
+                  : '<span class="text-xs text-slate-400">Available after payment</span>'
+                : `<button type="button" data-download-order="${escapeHtml(group.orders[0]._id)}" data-order-number="${escapeHtml(group.orders[0].orderNumber)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">Generate &amp; Download</button>`;
+              return `
             <tr class="hover:bg-slate-50">
-              <td class="px-6 py-3.5 font-bold text-slate-900">${escapeHtml(o.orderNumber)}</td>
-              <td class="px-6 py-3.5 text-slate-700">${escapeHtml(o.tableLabel)}</td>
-              <td class="px-6 py-3.5 text-xs text-slate-600">${(o.items || []).map((i) => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}</td>
-              <td class="px-6 py-3.5">${statusBadgeHtml(o.status)}</td>
-              <td class="px-6 py-3.5 font-semibold text-slate-900">₹${Number(o.totalAmount).toFixed(2)}</td>
-              <td class="px-6 py-3.5 text-xs text-slate-500">${new Date(o.createdAt).toLocaleString()}</td>
               <td class="px-6 py-3.5">
-                <button type="button" data-download-bill="${escapeHtml(o._id)}" data-order-number="${escapeHtml(o.orderNumber)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">Generate &amp; Download</button>
+                <p class="font-bold text-slate-900">${group.sessionId ? 'Table Session' : 'Standalone Order'}</p>
+                <p class="mt-1 text-xs text-slate-500">${orderDescription}</p>
               </td>
-            </tr>`
+              <td class="px-6 py-3.5 text-slate-700">${escapeHtml(group.tableLabel)}</td>
+              <td class="px-6 py-3.5 text-xs text-slate-600"><div class="space-y-1">${itemsHtml}</div></td>
+              <td class="px-6 py-3.5"><div class="flex flex-wrap gap-1">${group.statuses.map(statusBadgeHtml).join('')}</div></td>
+              <td class="px-6 py-3.5 font-semibold text-slate-900">₹${group.totalAmount.toFixed(2)}</td>
+              <td class="px-6 py-3.5 text-xs text-slate-500">${new Date(group.createdAt).toLocaleString()}</td>
+              <td class="px-6 py-3.5">${billAction}</td>
+            </tr>`;
+            }
           )
           .join('');
-        tbody.querySelectorAll('[data-download-bill]').forEach((button) => {
+        tbody.querySelectorAll('[data-download-order], [data-download-session]').forEach((button) => {
           button.onclick = () => downloadBill(button);
         });
       } catch (err) {
@@ -96,12 +194,18 @@
       const originalLabel = button.textContent;
       button.textContent = 'Generating...';
       try {
-        const response = await apiFetch(`/orders/${button.dataset.downloadBill}/bill`);
+        const isSession = Boolean(button.dataset.downloadSession);
+        const endpoint = isSession
+          ? `/orders/sessions/${button.dataset.downloadSession}/bill`
+          : `/orders/${button.dataset.downloadOrder}/bill`;
+        const response = await apiFetch(endpoint);
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${button.dataset.orderNumber}-bill.pdf`;
+        link.download = isSession
+          ? `Table-${button.dataset.tableLabel.replace(/[^a-z0-9-_]/gi, '-')}-receipt.pdf`
+          : `${button.dataset.orderNumber}-bill.pdf`;
         document.body.appendChild(link);
         link.click();
         link.remove();
