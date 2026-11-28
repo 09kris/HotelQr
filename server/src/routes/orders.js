@@ -6,6 +6,7 @@ const { requireTenantScope } = require('../middleware/tenantScope');
 const { tenantQuery, mapOrder } = require('../utils/tenantRepo');
 const { assertValidUuid } = require('../utils/validate');
 const { emitOrderCreated, emitOrderUpdated } = require('../services/socketService');
+const { generateOrderBillPdfBuffer } = require('../services/billService');
 
 const router = express.Router();
 
@@ -179,6 +180,36 @@ router.get('/', async (req, res, next) => {
     `;
     const { rows } = await tenantQuery(req.hotelId, sql, params);
     return res.json({ orders: rows.map(mapOrder) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/orders/:id/bill — Download a bill for an order in this hotel
+router.get('/:id/bill', async (req, res, next) => {
+  try {
+    assertValidUuid(req.params.id, 'orderId');
+    const { rows } = await tenantQuery(
+      req.hotelId,
+      'SELECT * FROM orders WHERE hotel_id = $1 AND id = $2 LIMIT 1',
+      [req.params.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const order = mapOrder(rows[0]);
+    const pdf = await generateOrderBillPdfBuffer({
+      hotelName: req.hotel?.name,
+      order,
+    });
+    const safeOrderNumber = order.orderNumber.replace(/[^a-z0-9-_]/gi, '-');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeOrderNumber}-bill.pdf"`
+    );
+    return res.send(pdf);
   } catch (err) {
     return next(err);
   }

@@ -34,6 +34,7 @@
             <th class="px-6 py-3">Status</th>
             <th class="px-6 py-3">Amount</th>
             <th class="px-6 py-3">Created</th>
+            <th class="px-6 py-3">Bill</th>
           </tr>
         </thead>
         <tbody id="hist-tbody" class="divide-y divide-slate-100"></tbody>
@@ -63,7 +64,7 @@
 
         const tbody = document.getElementById('hist-tbody');
         if (!orders.length) {
-          tbody.innerHTML = '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">No matching orders found.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">No matching orders found.</td></tr>';
           return;
         }
         tbody.innerHTML = orders
@@ -76,11 +77,40 @@
               <td class="px-6 py-3.5">${statusBadgeHtml(o.status)}</td>
               <td class="px-6 py-3.5 font-semibold text-slate-900">₹${Number(o.totalAmount).toFixed(2)}</td>
               <td class="px-6 py-3.5 text-xs text-slate-500">${new Date(o.createdAt).toLocaleString()}</td>
+              <td class="px-6 py-3.5">
+                <button type="button" data-download-bill="${escapeHtml(o._id)}" data-order-number="${escapeHtml(o.orderNumber)}" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">Generate &amp; Download</button>
+              </td>
             </tr>`
           )
           .join('');
+        tbody.querySelectorAll('[data-download-bill]').forEach((button) => {
+          button.onclick = () => downloadBill(button);
+        });
       } catch (err) {
         showToast(err.message, 'error');
+      }
+    }
+
+    async function downloadBill(button) {
+      button.disabled = true;
+      const originalLabel = button.textContent;
+      button.textContent = 'Generating...';
+      try {
+        const response = await apiFetch(`/orders/${button.dataset.downloadBill}/bill`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${button.dataset.orderNumber}-bill.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showToast(err.message || 'Failed to generate bill', 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = originalLabel;
       }
     }
 

@@ -1,0 +1,138 @@
+const PDFDocument = require('pdfkit');
+
+function generateOrderBillPdfBuffer({ hotelName, order }) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A5', margin: 36 });
+    const chunks = [];
+
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const margin = 36;
+    const contentWidth = doc.page.width - margin * 2;
+    const amountWidth = 100;
+    const bottomLimit = doc.page.height - margin;
+    const amountX = margin + contentWidth - amountWidth;
+
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(17)
+      .fillColor('#0F172A')
+      .text(hotelName || 'HotelQR', { align: 'center' });
+    doc.moveDown(0.35);
+    doc
+      .font('Helvetica')
+      .fontSize(10)
+      .fillColor('#475569')
+      .text('ORDER BILL', { align: 'center', characterSpacing: 1.5 });
+    doc.moveDown(1);
+
+    doc
+      .moveTo(margin, doc.y)
+      .lineTo(doc.page.width - margin, doc.y)
+      .strokeColor('#CBD5E1')
+      .stroke();
+    doc.moveDown(0.8);
+
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F172A');
+    doc.text(`Order: ${order.orderNumber}`);
+    doc.font('Helvetica').fillColor('#334155');
+    doc.text(`Table: ${order.tableLabel}`);
+    doc.text(`Date: ${new Date(order.createdAt).toLocaleString('en-IN')}`);
+    doc.text(`Status: ${order.status}`);
+    doc.moveDown(1);
+
+    doc.font('Helvetica-Bold').fillColor('#0F172A');
+    const headingY = doc.y;
+    doc.text('Item', margin, headingY);
+    doc.text('Amount', amountX, headingY, {
+      width: amountWidth,
+      align: 'right',
+    });
+    doc.moveDown(0.4);
+    doc
+      .moveTo(margin, doc.y)
+      .lineTo(doc.page.width - margin, doc.y)
+      .strokeColor('#E2E8F0')
+      .stroke();
+    doc.moveDown(0.5);
+
+    const items = Array.isArray(order.items) ? order.items : [];
+    for (const item of items) {
+      if (doc.y + 42 > bottomLimit) {
+        doc.addPage();
+      }
+
+      const rowY = doc.y;
+      const quantity = Number(item.qty) || 0;
+      const unitPrice = Number(item.price) || 0;
+      const lineTotal = (unitPrice * quantity).toFixed(2);
+      doc
+        .font('Helvetica')
+        .fontSize(10)
+        .fillColor('#0F172A')
+        .text(`${quantity} x ${item.name || 'Item'}`, margin, rowY, {
+          width: contentWidth - amountWidth - 8,
+        });
+      doc.text(`INR ${lineTotal}`, amountX, rowY, {
+        width: amountWidth,
+        align: 'right',
+      });
+
+      const variants = Array.isArray(item.selectedVariants)
+        ? item.selectedVariants
+            .map((variant) => variant.name)
+            .filter(Boolean)
+            .join(', ')
+        : '';
+      if (variants) {
+        doc
+          .fontSize(8)
+          .fillColor('#64748B')
+          .text(variants, margin + 12, doc.y, {
+            width: contentWidth - 12,
+          });
+      }
+      if (item.notes) {
+        doc
+          .fontSize(8)
+          .fillColor('#64748B')
+          .text(`Note: ${item.notes}`, margin + 12, doc.y, {
+            width: contentWidth - 12,
+          });
+      }
+      doc.moveDown(0.55);
+    }
+
+    if (doc.y + 54 > bottomLimit) {
+      doc.addPage();
+    }
+    doc
+      .moveTo(margin, doc.y)
+      .lineTo(doc.page.width - margin, doc.y)
+      .strokeColor('#CBD5E1')
+      .stroke();
+    doc.moveDown(0.7);
+    const totalY = doc.y;
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(12)
+      .fillColor('#047857')
+      .text('TOTAL DUE', margin, totalY);
+    doc.text(`INR ${Number(order.totalAmount || 0).toFixed(2)}`, amountX, totalY, {
+      width: amountWidth,
+      align: 'right',
+    });
+    doc.moveDown(1.2);
+    doc
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor('#64748B')
+      .text('Payment: Pay at counter', { align: 'center' });
+
+    doc.end();
+  });
+}
+
+module.exports = { generateOrderBillPdfBuffer };
