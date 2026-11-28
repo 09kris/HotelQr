@@ -23,8 +23,16 @@
       <div>
         <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Role</label>
         <select name="role" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none">
-          <option value="staff">Staff / Waiter (Orders Only)</option>
+          <option value="staff">Staff (Operational Access)</option>
           <option value="admin">Hotel Admin (Full Access)</option>
+        </select>
+      </div>
+      <div id="staff-type-field">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Staff Type</label>
+        <select name="staffType" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none">
+          <option value="kitchen_waiter">Kitchen &amp; Waiter</option>
+          <option value="kitchen">Kitchen</option>
+          <option value="waiter">Waiter</option>
         </select>
       </div>
       <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Create Account</button>
@@ -40,6 +48,11 @@
 <script>
   (function () {
     const { apiFetch, showToast, confirmAction, escapeHtml } = window.HotelQR;
+    const staffTypeLabels = {
+      kitchen: 'Kitchen',
+      waiter: 'Waiter',
+      kitchen_waiter: 'Kitchen & Waiter',
+    };
 
     async function loadStaff() {
       try {
@@ -54,16 +67,41 @@
             (m) => `
             <div class="py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p class="font-semibold text-slate-900">${escapeHtml(m.name)} <span class="ml-1.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase">${escapeHtml(m.role)}</span></p>
+                <p class="font-semibold text-slate-900">${escapeHtml(m.name)} <span class="ml-1.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${escapeHtml(m.role === 'staff' ? staffTypeLabels[m.staffType] || staffTypeLabels.kitchen_waiter : 'Hotel Admin')}</span></p>
                 <p class="text-xs text-slate-500">${escapeHtml(m.email)}</p>
               </div>
               <div class="flex items-center gap-2">
+                ${
+                  m.role === 'staff'
+                    ? `<select data-staff-type="${escapeHtml(m._id)}" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">
+                         <option value="kitchen"${m.staffType === 'kitchen' ? ' selected' : ''}>Kitchen</option>
+                         <option value="waiter"${m.staffType === 'waiter' ? ' selected' : ''}>Waiter</option>
+                         <option value="kitchen_waiter"${!m.staffType || m.staffType === 'kitchen_waiter' ? ' selected' : ''}>Kitchen &amp; Waiter</option>
+                       </select>`
+                    : ''
+                }
                 <button type="button" data-toggle-staff="${escapeHtml(m._id)}" data-active="${m.isActive}" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${m.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">${m.isActive ? 'Active' : 'Disabled'}</button>
                 <button type="button" data-del-staff="${escapeHtml(m._id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Remove</button>
               </div>
             </div>`
           )
           .join('');
+
+        list.querySelectorAll('[data-staff-type]').forEach((select) => {
+          select.onchange = async () => {
+            try {
+              await apiFetch(`/staff/${select.dataset.staffType}`, {
+                method: 'PATCH',
+                body: { staffType: select.value },
+              });
+              showToast('Staff type updated', 'success');
+              loadStaff();
+            } catch (err) {
+              showToast(err.message, 'error');
+              loadStaff();
+            }
+          };
+        });
 
         list.querySelectorAll('[data-toggle-staff]').forEach((btn) => {
           btn.onclick = async () => {
@@ -101,7 +139,15 @@
       }
     }
 
-    document.getElementById('add-staff-form').onsubmit = async (e) => {
+    const addStaffForm = document.getElementById('add-staff-form');
+    const roleSelect = addStaffForm.querySelector('[name="role"]');
+    const staffTypeField = document.getElementById('staff-type-field');
+    roleSelect.onchange = () => {
+      staffTypeField.classList.toggle('hidden', roleSelect.value !== 'staff');
+    };
+    roleSelect.onchange();
+
+    addStaffForm.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       try {

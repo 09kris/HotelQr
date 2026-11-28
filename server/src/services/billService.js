@@ -134,6 +134,41 @@ function generateOrderBillPdfBuffer({ hotelName, order }) {
   });
 }
 
+function consolidateSessionItems(orders) {
+  const itemsByKey = new Map();
+  for (const order of orders || []) {
+    for (const item of order.items || []) {
+      const selectedVariants = (item.selectedVariants || []).map((variant) => ({
+        groupName: variant.groupName || '',
+        name: variant.name || '',
+        priceDelta: Number(variant.priceDelta) || 0,
+      }));
+      const price = Number(item.price) || 0;
+      const notes = (item.notes || '').trim();
+      const key = JSON.stringify([
+        item.menuItemId || item.name || '',
+        item.name || '',
+        price,
+        selectedVariants,
+        notes,
+      ]);
+      const existing = itemsByKey.get(key);
+      if (existing) {
+        existing.qty += Number(item.qty) || 0;
+      } else {
+        itemsByKey.set(key, {
+          ...item,
+          price,
+          qty: Number(item.qty) || 0,
+          selectedVariants,
+          notes,
+        });
+      }
+    }
+  }
+  return [...itemsByKey.values()];
+}
+
 function generateSessionBillPdfBuffer({ hotelName, session, orders }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A5', margin: 36 });
@@ -162,21 +197,40 @@ function generateSessionBillPdfBuffer({ hotelName, session, orders }) {
     doc.font('Helvetica').fillColor('#334155').text(`Paid: ${new Date(session.paidAt).toLocaleString('en-IN')}`);
     doc.moveDown(0.8);
 
-    for (const order of orders) {
-      doc.font('Helvetica-Bold').fontSize(9).fillColor('#047857').text(order.orderNumber);
-      for (const item of order.items || []) {
-        const rowY = doc.y;
-        const amount = (Number(item.price) * Number(item.qty)).toFixed(2);
-        doc.font('Helvetica').fontSize(9).fillColor('#0F172A').text(
-          `${Number(item.qty)} x ${item.name || 'Item'}`,
-          margin,
-          rowY,
-          { width: width - amountWidth - 8 }
-        );
-        doc.text(`INR ${amount}`, amountX, rowY, { width: amountWidth, align: 'right' });
-        doc.moveDown(0.35);
-      }
+    for (const item of consolidateSessionItems(orders)) {
+      const rowY = doc.y;
+      const amount = (item.price * item.qty).toFixed(2);
+      doc.font('Helvetica').fontSize(9).fillColor('#0F172A').text(
+        `${item.qty} x ${item.name || 'Item'}`,
+        margin,
+        rowY,
+        { width: width - amountWidth - 8 }
+      );
+      doc.text(`INR ${amount}`, amountX, rowY, { width: amountWidth, align: 'right' });
       doc.moveDown(0.3);
+      if (item.selectedVariants.length) {
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#64748B')
+          .text(
+            item.selectedVariants
+              .map((variant) => `${variant.groupName}: ${variant.name}`)
+              .join(', '),
+            margin + 10,
+            doc.y,
+            { width: width - 10 }
+          );
+        doc.moveDown(0.3);
+      }
+      if (item.notes) {
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#64748B')
+          .text(`Note: ${item.notes}`, margin + 10, doc.y, { width: width - 10 });
+        doc.moveDown(0.3);
+      }
     }
 
     doc.moveDown(0.4);
@@ -212,4 +266,8 @@ function generateSessionBillPdfBuffer({ hotelName, session, orders }) {
   });
 }
 
-module.exports = { generateOrderBillPdfBuffer, generateSessionBillPdfBuffer };
+module.exports = {
+  consolidateSessionItems,
+  generateOrderBillPdfBuffer,
+  generateSessionBillPdfBuffer,
+};

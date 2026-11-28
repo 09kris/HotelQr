@@ -638,6 +638,9 @@ router.patch('/:id/status', async (req, res, next) => {
   try {
     assertValidUuid(req.params.id, 'orderId');
     const { status } = updateStatusSchema.parse(req.body);
+    if (!(await canSetOperationalStatus(req, status))) {
+      return res.status(403).json({ error: 'Your staff type cannot set this order status.' });
+    }
 
     client = await getPool().connect();
     await client.query('BEGIN');
@@ -719,6 +722,20 @@ const itemStatusSchema = z.object({
   status: z.enum(['Preparing', 'Ready', 'Served']),
 });
 
+async function canSetOperationalStatus(req, status) {
+  if (req.user.role !== 'staff') return true;
+  const { rows } = await tenantQuery(
+    req.hotelId,
+    'SELECT staff_type FROM users WHERE hotel_id = $1 AND id = $2 AND is_active = TRUE LIMIT 1',
+    [req.user.userId]
+  );
+  if (!rows[0]) return false;
+  const staffType = rows[0].staff_type || 'kitchen_waiter';
+  if (staffType === 'kitchen') return ['Preparing', 'Ready'].includes(status);
+  if (staffType === 'waiter') return status === 'Served';
+  return staffType === 'kitchen_waiter';
+}
+
 router.patch('/:id/items/:itemIndex/status', async (req, res, next) => {
   let client;
   let inTransaction = false;
@@ -729,6 +746,9 @@ router.patch('/:id/items/:itemIndex/status', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid order item index' });
     }
     const { status } = itemStatusSchema.parse(req.body);
+    if (!(await canSetOperationalStatus(req, status))) {
+      return res.status(403).json({ error: 'Your staff type cannot set this item status.' });
+    }
 
     client = await getPool().connect();
     await client.query('BEGIN');

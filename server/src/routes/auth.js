@@ -127,6 +127,7 @@ router.post('/login', async (req, res, next) => {
       userId: userRow.id,
       hotelId: userRow.hotel_id,
       role: userRow.role,
+      staffType: userRow.staff_type || 'kitchen_waiter',
       name: userRow.name,
       email: userRow.email,
     });
@@ -145,7 +146,7 @@ router.post('/login', async (req, res, next) => {
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const { rows } = await getPool().query(
-      'SELECT id, hotel_id, name, email, role, is_active, created_at FROM users WHERE id = $1 LIMIT 1',
+      'SELECT id, hotel_id, name, email, role, staff_type, is_active, created_at FROM users WHERE id = $1 LIMIT 1',
       [req.user.userId]
     );
     const userRow = rows[0];

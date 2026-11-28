@@ -10,6 +10,7 @@ A multi-tenant SaaS platform for hotels and restaurants built with **Node.js, Ex
   2. **Hotel Admin & Staff Dashboard** (`/admin/login`, `/admin/orders`, `/admin/menu`, `/admin/tables`, etc.)
   3. **Super Admin Platform Console** (`/superadmin/login`, `/superadmin/dashboard`, `/superadmin/hotels`)
 - **Auth**: JWT (`superadmin`, `admin`, `staff`)
+- **Operational Staff**: Hotel staff accounts use `kitchen`, `waiter`, or `kitchen_waiter` subtypes; status transitions are enforced by subtype.
 - **Real-time**: Socket.io (`hotel:<hotelId>` and `order:<orderId>` rooms) with polling fallback
 - **QR Codes**: `qrcode` (PNG + DataURL) and `pdfkit` (printable A5 table card PDF)
 - **Image Storage**: Cloudinary, Cloudflare R2, or local `/uploads` storage for development

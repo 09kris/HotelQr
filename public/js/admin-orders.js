@@ -3,6 +3,8 @@
   let orders = [];
   let workflowFilter = 'all';
   let hotelId = null;
+  let userRole = 'admin';
+  let staffType = 'kitchen_waiter';
 
   const NEXT_STATUS = {
     Placed: 'Preparing',
@@ -100,18 +102,59 @@
     modal.classList.add('flex');
   }
 
+  function getNextOrderStatus(order) {
+    const next = NEXT_STATUS[order.status];
+    if (userRole !== 'staff' || staffType === 'kitchen_waiter') return next || null;
+    if (staffType === 'kitchen') {
+      return ['Placed', 'Preparing'].includes(order.status) ? next || null : null;
+    }
+    return staffType === 'waiter' && order.status === 'Ready' ? 'Served' : null;
+  }
+
+  function getNextItemStatus(status) {
+    if (userRole !== 'staff' || staffType === 'kitchen_waiter') {
+      return { Placed: 'Preparing', Preparing: 'Ready', Ready: 'Served' }[status] || null;
+    }
+    if (staffType === 'kitchen') return status === 'Preparing' ? 'Ready' : null;
+    return staffType === 'waiter' && status === 'Ready' ? 'Served' : null;
+  }
+
   function renderOrders() {
     const container = document.getElementById('live-orders-container');
-    const visibleOrders = orders.filter((order) => {
-      if (workflowFilter === 'kitchen') return ['Placed', 'Preparing'].includes(order.status);
-      if (workflowFilter === 'service') {
-        return (
-          ['Ready', 'Served'].includes(order.status) ||
-          (order.items || []).some((item) => ['Ready', 'Served'].includes(item.status))
-        );
-      }
-      return true;
-    });
+    const visibleOrders = orders
+      .map((order) => {
+        const items = (order.items || []).map((item, index) => ({
+          ...item,
+          _orderItemIndex: index,
+        }));
+        const roleItems =
+          userRole !== 'staff' || staffType === 'kitchen_waiter'
+            ? items
+            : items.filter((item) => {
+                const status = item.status || order.status;
+                if (staffType === 'kitchen') return ['Placed', 'Preparing'].includes(status);
+                return status === 'Ready';
+              });
+        return roleItems.length ? { ...order, items: roleItems } : null;
+      })
+      .filter(Boolean)
+      .filter((order) => {
+        if (workflowFilter === 'kitchen') {
+          return (
+            ['Placed', 'Preparing'].includes(order.status) ||
+            order.items.some((item) =>
+              ['Placed', 'Preparing'].includes(item.status || order.status)
+            )
+          );
+        }
+        if (workflowFilter === 'service') {
+          return (
+            ['Ready', 'Served'].includes(order.status) ||
+            order.items.some((item) => ['Ready', 'Served'].includes(item.status))
+          );
+        }
+        return true;
+      });
     if (!visibleOrders.length) {
       container.innerHTML = `
         <div class="bg-white rounded-3xl border border-slate-200 p-12 text-center">
@@ -139,7 +182,7 @@
           <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
             ${tableOrders
               .map((order) => {
-                const next = NEXT_STATUS[order.status];
+                const next = getNextOrderStatus(order);
                 return `
                   <div data-order-id="${escapeHtml(order._id)}" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-4">
                     <div>
@@ -152,25 +195,24 @@
                       </div>
                       <ul class="mt-3 space-y-2 text-sm border-t border-slate-100 pt-3">
                         ${(order.items || [])
-                        .map(
-                          (i, index) => {
+                          .map((i) => {
                             const itemStatus = i.status || order.status;
-                            const itemNext = {
-                              Placed: 'Preparing',
-                              Preparing: 'Ready',
-                              Ready: 'Served',
-                            }[itemStatus];
+                            const itemNext = getNextItemStatus(itemStatus);
                             return `
                             <li>
                               <div class="flex justify-between gap-2 font-medium text-slate-800">
                                 <span>${i.qty} &times; ${escapeHtml(i.name)}</span>
-                                <span>₹${(Number(i.price) * Number(i.qty)).toFixed(0)}</span>
+                                ${
+                                  userRole !== 'staff' || staffType === 'kitchen_waiter'
+                                    ? `<span>₹${(Number(i.price) * Number(i.qty)).toFixed(0)}</span>`
+                                    : ''
+                                }
                               </div>
                             <div class="mt-1 flex items-center justify-between gap-2">
                               ${statusBadgeHtml(itemStatus)}
                               ${
                                 itemNext && itemStatus !== 'Placed'
-                                  ? `<button type="button" data-item-index="${index}" data-item-next="${itemNext}" class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-200">Mark ${itemNext}</button>`
+                                  ? `<button type="button" data-item-index="${i._orderItemIndex}" data-item-next="${itemNext}" class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-200">Mark ${itemNext}</button>`
                                   : ''
                               }
                             </div>
@@ -181,17 +223,20 @@
                               }
                               ${i.notes ? `<p class="text-xs text-amber-700">Note: ${escapeHtml(i.notes)}</p>` : ''}
                             </li>`;
-                            }
-                          )
-                          .join('')}
+                            })
+                            .join('')}
                       </ul>
                     </div>
 
                     <div class="pt-3 border-t border-slate-100 space-y-2.5">
-                      <div class="flex items-center justify-between font-bold text-slate-900 text-sm">
-                        <span>Total</span>
-                        <span>₹${Number(order.totalAmount).toFixed(2)}</span>
-                      </div>
+                      ${
+                        userRole !== 'staff' || staffType === 'kitchen_waiter'
+                          ? `<div class="flex items-center justify-between font-bold text-slate-900 text-sm">
+                               <span>Total</span>
+                               <span>₹${Number(order.totalAmount).toFixed(2)}</span>
+                             </div>`
+                          : ''
+                      }
                       <div class="flex items-center gap-2">
                         ${
                           next
@@ -199,11 +244,15 @@
                             : ''
                         }
                         ${
-                          order.sessionId
+                          order.sessionId && (userRole !== 'staff' || staffType !== 'kitchen')
                             ? `<button type="button" data-request-bill="${escapeHtml(order.sessionId)}" class="py-2.5 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Request Bill</button>`
                             : ''
                         }
-                        <button type="button" data-bill="${escapeHtml(order._id)}" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Summary</button>
+                        ${
+                          userRole !== 'staff' || staffType === 'kitchen_waiter'
+                            ? `<button type="button" data-bill="${escapeHtml(order._id)}" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Summary</button>`
+                            : ''
+                        }
                       </div>
                     </div>
                   </div>`;
@@ -270,6 +319,22 @@
   window.HotelAdminAuth.ready.then((session) => {
     if (!session) return;
     hotelId = session.hotel?.id;
+    userRole = session.user?.role || 'admin';
+    staffType = session.user?.staffType || 'kitchen_waiter';
+    if (userRole === 'staff' && staffType !== 'kitchen_waiter') {
+      workflowFilter = staffType === 'kitchen' ? 'kitchen' : 'service';
+      document.getElementById('workflow-filters').classList.add('hidden');
+      document.getElementById('live-orders-title').textContent =
+        staffType === 'kitchen' ? 'Kitchen Orders' : 'Ready to Serve';
+      document.getElementById('live-orders-description').textContent =
+        staffType === 'kitchen'
+          ? 'Incoming and preparing orders — mark preparation and ready statuses'
+          : 'Ready items — mark them served when delivered to the table';
+    } else if (userRole === 'staff') {
+      document.getElementById('live-orders-title').textContent = 'Kitchen & Waiter Orders';
+      document.getElementById('live-orders-description').textContent =
+        'All active orders — handle preparation and service statuses';
+    }
     loadOrders();
 
     if (typeof io === 'function') {
@@ -280,8 +345,10 @@
       socket.on('order:created', (newOrder) => {
         orders = [newOrder, ...orders.filter((o) => o._id !== newOrder._id)];
         renderOrders();
-        playNotification();
-        showToast(`New order ${newOrder.orderNumber} from ${newOrder.tableLabel}!`, 'info');
+        if (userRole !== 'staff' || staffType !== 'waiter') {
+          playNotification();
+          showToast(`New order ${newOrder.orderNumber} from ${newOrder.tableLabel}!`, 'info');
+        }
       });
       socket.on('order:updated', (updated) => {
         const previous = orders.find((order) => order._id === updated._id);
@@ -297,7 +364,7 @@
             (item, index) =>
               item.status === 'Ready' && previous?.items?.[index]?.status !== 'Ready'
           );
-        if (becameReady) {
+        if (becameReady && (userRole !== 'staff' || staffType !== 'kitchen')) {
           playNotification();
           showToast(`${updated.orderNumber} is ready for service`, 'info');
         }

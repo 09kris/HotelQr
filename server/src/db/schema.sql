@@ -24,14 +24,32 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role VARCHAR(20) NOT NULL CHECK (role IN ('superadmin', 'admin', 'staff')),
+  staff_type VARCHAR(20) NOT NULL DEFAULT 'kitchen_waiter',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT chk_user_hotel_role CHECK (
     (role = 'superadmin' AND hotel_id IS NULL) OR
     (role IN ('admin', 'staff') AND hotel_id IS NOT NULL)
+  ),
+  CONSTRAINT chk_user_staff_type CHECK (
+    staff_type IN ('kitchen', 'waiter', 'kitchen_waiter')
   )
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS staff_type VARCHAR(20) NOT NULL DEFAULT 'kitchen_waiter';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_user_staff_type'
+      AND conrelid = 'users'::regclass
+  ) THEN
+    ALTER TABLE users
+      ADD CONSTRAINT chk_user_staff_type
+      CHECK (staff_type IN ('kitchen', 'waiter', 'kitchen_waiter'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_users_hotel_id ON users (hotel_id);
 

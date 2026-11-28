@@ -59,6 +59,7 @@ function mapUser(row) {
     name: row.name,
     email: row.email,
     role: row.role,
+    staffType: row.staff_type || 'kitchen_waiter',
     isActive: row.is_active,
     createdAt: row.created_at,
   };

@@ -7,6 +7,35 @@
     return (session.orders || []).reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
   }
 
+  function sessionItems(session) {
+    const itemsByKey = new Map();
+    for (const order of session.orders || []) {
+      for (const item of order.items || []) {
+        const selectedVariants = (item.selectedVariants || []).map((variant) => ({
+          groupName: variant.groupName || '',
+          name: variant.name || '',
+          priceDelta: Number(variant.priceDelta) || 0,
+        }));
+        const price = Number(item.price) || 0;
+        const notes = (item.notes || '').trim();
+        const key = JSON.stringify([
+          item.menuItemId || item.name || '',
+          item.name || '',
+          price,
+          selectedVariants,
+          notes,
+        ]);
+        const existing = itemsByKey.get(key);
+        if (existing) {
+          existing.qty += Number(item.qty) || 0;
+        } else {
+          itemsByKey.set(key, { ...item, price, qty: Number(item.qty) || 0, selectedVariants, notes });
+        }
+      }
+    }
+    return [...itemsByKey.values()];
+  }
+
   function renderSessions() {
     if (!sessions.length) {
       container.innerHTML = `
@@ -20,6 +49,7 @@
     container.innerHTML = sessions
       .map((session) => {
         const subtotal = sessionSubtotal(session);
+        const items = sessionItems(session);
         const allServed = (session.orders || []).every((order) => order.status === 'Served');
         return `
           <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5" data-session="${escapeHtml(session._id)}">
@@ -30,23 +60,32 @@
               </div>
               <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">Payment pending</span>
             </div>
-            <div class="divide-y divide-slate-100">
-              ${(session.orders || [])
-                .map(
-                  (order) => `
-                    <div class="py-3">
-                      <div class="flex justify-between gap-3 text-sm">
-                        <span class="font-semibold text-slate-800">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.status)}</span>
-                        <span class="font-semibold">₹${Number(order.totalAmount).toFixed(2)}</span>
-                      </div>
-                      <ul class="mt-2 space-y-1 text-xs text-slate-500">
-                        ${(order.items || [])
-                          .map((item) => `<li>${Number(item.qty)} × ${escapeHtml(item.name)}</li>`)
-                          .join('')}
-                      </ul>
-                    </div>`
-                )
-                .join('')}
+            <div class="mt-4 overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+                  <tr><th class="pb-2 font-semibold">Item</th><th class="pb-2 text-right font-semibold">Qty</th><th class="pb-2 text-right font-semibold">Amount</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${items
+                    .map(
+                      (item) => `
+                        <tr>
+                          <td class="py-2 pr-3">
+                            <span class="font-semibold text-slate-800">${escapeHtml(item.name || 'Item')}</span>
+                            ${
+                              item.selectedVariants.length
+                                ? `<span class="block text-xs text-slate-500">${item.selectedVariants.map((variant) => `${escapeHtml(variant.groupName)}: ${escapeHtml(variant.name)}`).join(', ')}</span>`
+                                : ''
+                            }
+                            ${item.notes ? `<span class="block text-xs text-amber-700">Note: ${escapeHtml(item.notes)}</span>` : ''}
+                          </td>
+                          <td class="py-2 text-right text-slate-600">${item.qty}</td>
+                          <td class="py-2 text-right font-medium text-slate-800">₹${(item.price * item.qty).toFixed(2)}</td>
+                        </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
             </div>
             <div class="mt-3 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
               <label class="text-xs font-semibold text-slate-600">

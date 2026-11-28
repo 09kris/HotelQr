@@ -16,10 +16,12 @@ const createStaffSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(6).max(100),
   role: z.enum(['admin', 'staff']).default('staff'),
+  staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter']).default('kitchen_waiter'),
 });
 
 const updateStaffSchema = z.object({
   role: z.enum(['admin', 'staff']).optional(),
+  staffType: z.enum(['kitchen', 'waiter', 'kitchen_waiter']).optional(),
   isActive: z.boolean().optional(),
   name: z.string().trim().min(2).max(100).optional(),
 });
@@ -29,7 +31,7 @@ router.get('/', async (req, res, next) => {
   try {
     const { rows } = await tenantQuery(
       req.hotelId,
-      `SELECT id, hotel_id, name, email, role, is_active, created_at
+      `SELECT id, hotel_id, name, email, role, staff_type, is_active, created_at
        FROM users
        WHERE hotel_id = $1
        ORDER BY created_at DESC`
@@ -56,10 +58,10 @@ router.post('/', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(data.password, 10);
     const { rows } = await tenantQuery(
       req.hotelId,
-      `INSERT INTO users (hotel_id, name, email, password_hash, role, is_active)
-       VALUES ($1, $2, $3, $4, $5, TRUE)
-       RETURNING id, hotel_id, name, email, role, is_active, created_at`,
-      [data.name, email, passwordHash, data.role]
+      `INSERT INTO users (hotel_id, name, email, password_hash, role, staff_type, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+       RETURNING id, hotel_id, name, email, role, staff_type, is_active, created_at`,
+      [data.name, email, passwordHash, data.role, data.staffType]
     );
 
     return res.status(201).json({ member: mapUser(rows[0]) });
@@ -87,12 +89,13 @@ router.patch('/:id', async (req, res, next) => {
     const { rows } = await tenantQuery(
       req.hotelId,
       `UPDATE users
-       SET name = $2, role = $3, is_active = $4, updated_at = NOW()
-       WHERE hotel_id = $1 AND id = $5
-       RETURNING id, hotel_id, name, email, role, is_active, created_at`,
+       SET name = $2, role = $3, staff_type = $4, is_active = $5, updated_at = NOW()
+       WHERE hotel_id = $1 AND id = $6
+       RETURNING id, hotel_id, name, email, role, staff_type, is_active, created_at`,
       [
         data.name ?? existing.name,
         data.role ?? existing.role,
+        data.staffType ?? existing.staff_type ?? 'kitchen_waiter',
         data.isActive ?? existing.is_active,
         req.params.id,
       ]

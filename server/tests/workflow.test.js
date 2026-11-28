@@ -4,7 +4,10 @@ const request = require('supertest');
 const { createApp } = require('../src/app');
 const { getPool, setPool } = require('../src/config/db');
 const { signToken } = require('../src/middleware/auth');
-const { generateSessionBillPdfBuffer } = require('../src/services/billService');
+const {
+  consolidateSessionItems,
+  generateSessionBillPdfBuffer,
+} = require('../src/services/billService');
 
 const hotelId = '550e8400-e29b-41d4-a716-446655440021';
 const tableId = '550e8400-e29b-41d4-a716-446655440022';
@@ -12,6 +15,7 @@ const sessionId = '550e8400-e29b-41d4-a716-446655440023';
 const orderId = '550e8400-e29b-41d4-a716-446655440024';
 const menuItemId = '550e8400-e29b-41d4-a716-446655440025';
 const userId = '550e8400-e29b-41d4-a716-446655440026';
+const waiterUserId = '550e8400-e29b-41d4-a716-446655440027';
 
 function makeSession(status = 'active') {
   return {
@@ -205,6 +209,58 @@ test('final session receipt is generated as a PDF', async () => {
   assert.ok(pdf.includes(Buffer.from('%%EOF')));
 });
 
+test('session bill combines identical items but keeps variant and note differences', () => {
+  const items = consolidateSessionItems([
+    {
+      items: [
+        {
+          menuItemId,
+          name: 'Salad',
+          price: 25,
+          qty: 1,
+          selectedVariants: [{ groupName: 'Size', name: 'Regular', priceDelta: 0 }],
+          notes: '',
+        },
+      ],
+    },
+    {
+      items: [
+        {
+          menuItemId,
+          name: 'Salad',
+          price: 25,
+          qty: 2,
+          selectedVariants: [{ groupName: 'Size', name: 'Regular', priceDelta: 0 }],
+          notes: '',
+        },
+        {
+          menuItemId,
+          name: 'Salad',
+          price: 25,
+          qty: 1,
+          selectedVariants: [{ groupName: 'Size', name: 'Regular', priceDelta: 0 }],
+          notes: 'No onion',
+        },
+        {
+          menuItemId,
+          name: 'Salad',
+          price: 35,
+          qty: 1,
+          selectedVariants: [{ groupName: 'Size', name: 'Large', priceDelta: 10 }],
+          notes: '',
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(items.length, 3);
+  assert.equal(items[0].qty, 3);
+  assert.equal(items[1].qty, 1);
+  assert.equal(items[1].notes, 'No onion');
+  assert.equal(items[2].qty, 1);
+  assert.equal(items[2].selectedVariants[0].name, 'Large');
+});
+
 test('billing page renders with the shared hotel staff navigation', async () => {
   const response = await request(createApp()).get('/admin/billing');
   assert.equal(response.status, 200);
@@ -214,6 +270,11 @@ test('billing page renders with the shared hotel staff navigation', async () => 
   const menu = await request(createApp()).get(`/menu/${hotelId}/${tableId}`);
   assert.equal(menu.status, 200);
   assert.match(menu.text, /id="session-orders"/);
+
+  const staffPage = await request(createApp()).get('/admin/staff');
+  assert.equal(staffPage.status, 200);
+  assert.match(staffPage.text, /Kitchen &amp; Waiter/);
+  assert.match(staffPage.text, /value="waiter"/);
 });
 
 test('staff can mark an individual item ready and the order becomes ready', async () => {
@@ -237,10 +298,13 @@ test('staff can mark an individual item ready and the order becomes ready', asyn
     release() {},
   };
   setPool({
-    query: async (sql) =>
-      sql.includes('FROM hotels')
-        ? { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] }
-        : Promise.reject(new Error(`Unexpected pool query: ${sql}`)),
+    query: async (sql) => {
+      if (sql.includes('FROM hotels')) {
+        return { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] };
+      }
+      if (sql.includes('FROM users')) return { rows: [{ staff_type: 'kitchen_waiter' }] };
+      throw new Error(`Unexpected pool query: ${sql}`);
+    },
     connect: async () => client,
   });
 
@@ -259,6 +323,112 @@ test('staff can mark an individual item ready and the order becomes ready', asyn
     assert.equal(response.status, 200);
     assert.equal(response.body.order.status, 'Ready');
     assert.equal(response.body.order.items[0].status, 'Ready');
+  } finally {
+    setPool(originalPool);
+  }
+});
+
+test('staff type limits order and item status transitions', async () => {
+  const originalPool = getPool();
+  setPool({
+    query: async (sql, params = []) => {
+      if (sql.includes('FROM hotels')) {
+        return { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] };
+      }
+      if (sql.includes('FROM users')) {
+        return {
+          rows: [{ staff_type: params[1] === waiterUserId ? 'waiter' : 'kitchen' }],
+        };
+      }
+      throw new Error(`Unexpected pool query: ${sql}`);
+    },
+  });
+
+  try {
+    const kitchenToken = signToken({
+      userId,
+      hotelId,
+      role: 'staff',
+      staffType: 'kitchen_waiter',
+      name: 'Kitchen Staff',
+      email: 'kitchen@example.com',
+    });
+    const waiterToken = signToken({
+      userId: waiterUserId,
+      hotelId,
+      role: 'staff',
+      staffType: 'kitchen_waiter',
+      name: 'Waiter',
+      email: 'waiter@example.com',
+    });
+    const app = createApp();
+    const kitchenServe = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${kitchenToken}`)
+      .send({ status: 'Served' });
+    const waiterPrepare = await request(app)
+      .patch(`/api/orders/${orderId}/items/0/status`)
+      .set('Authorization', `Bearer ${waiterToken}`)
+      .send({ status: 'Ready' });
+
+    assert.equal(kitchenServe.status, 403);
+    assert.equal(waiterPrepare.status, 403);
+  } finally {
+    setPool(originalPool);
+  }
+});
+
+test('hotel admins can assign an operational staff type', async () => {
+  const originalPool = getPool();
+  let insertParams;
+  setPool({
+    async query(sql, params = []) {
+      if (sql.includes('FROM hotels')) {
+        return { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] };
+      }
+      if (sql.includes('SELECT id FROM users WHERE email')) return { rows: [] };
+      if (sql.includes('INSERT INTO users')) {
+        insertParams = params;
+        return {
+          rows: [
+            {
+              id: userId,
+              hotel_id: hotelId,
+              name: 'Kitchen Staff',
+              email: 'kitchen@example.com',
+              role: 'staff',
+              staff_type: 'kitchen',
+              is_active: true,
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected staff query: ${sql}`);
+    },
+  });
+
+  try {
+    const token = signToken({
+      userId,
+      hotelId,
+      role: 'admin',
+      name: 'Hotel Admin',
+      email: 'admin@example.com',
+    });
+    const response = await request(createApp())
+      .post('/api/staff')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Kitchen Staff',
+        email: 'kitchen@example.com',
+        password: 'secure-password',
+        role: 'staff',
+        staffType: 'kitchen',
+      });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.member.staffType, 'kitchen');
+    assert.equal(insertParams[5], 'kitchen');
   } finally {
     setPool(originalPool);
   }
@@ -287,10 +457,13 @@ test('marking an order preparing uses a boolean completion parameter', async () 
     release() {},
   };
   setPool({
-    query: async (sql) =>
-      sql.includes('FROM hotels')
-        ? { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] }
-        : Promise.reject(new Error(`Unexpected pool query: ${sql}`)),
+    query: async (sql) => {
+      if (sql.includes('FROM hotels')) {
+        return { rows: [{ id: hotelId, name: 'Test Hotel', status: 'active' }] };
+      }
+      if (sql.includes('FROM users')) return { rows: [{ staff_type: 'kitchen_waiter' }] };
+      throw new Error(`Unexpected pool query: ${sql}`);
+    },
     connect: async () => client,
   });
 
