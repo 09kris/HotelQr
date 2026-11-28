@@ -55,6 +55,26 @@ A multi-tenant SaaS platform for hotels and restaurants built with **Node.js, Ex
    npm --prefix server test
    ```
 
+## Deploy to Render
+
+The repository includes `render.yaml` and a root `package.json`, so Render can use:
+
+- **Build command**: `npm install`
+- **Start command**: `npm start`
+- **Health check**: `/api/health`
+
+Set these environment variables in the Render service:
+
+```env
+NODE_ENV=production
+DATABASE_URL=postgresql://postgres.project-ref:PASSWORD@pooler-host.supabase.com:6543/postgres
+DATABASE_SSL=true
+JWT_SECRET=<long-random-secret>
+CLIENT_URL=https://your-render-service.onrender.com
+```
+
+Use the Supabase PostgreSQL **pooler** connection string, not a local socket or a local `localhost` URL. Percent-encode passwords containing `$`, `#`, or other URL-reserved characters. Configure Cloudflare R2 variables for persistent uploads on Render; its local filesystem is ephemeral.
+
 ## Seeded Demo Accounts
 - **Super Admin**: `superadmin@hotelqr.io` / `SuperAdmin@123` (`/superadmin/login`)
 - **Hotel A (Spice Garden Bistro)**: `admin@spicegarden.in` / `Password@123` (Staff: `staff@spicegarden.in`)

@@ -26,7 +26,15 @@ async function start() {
 }
 
 start().catch((err) => {
-  console.error('Failed to start server:', err);
+  const databaseUrl = config.databaseUrl || '';
+  const safeDatabaseUrl = databaseUrl.replace(/:\/\/([^:/]+):[^@]*@/, '://$1:***@');
+  console.error('Failed to start server:', err.message || err);
+  console.error(
+    'Database startup failed. Verify DATABASE_URL (including the Supabase transaction/pooler hostname), DATABASE_SSL=true, and network access.',
+  );
+  if (databaseUrl) {
+    console.error(`Configured DATABASE_URL: ${safeDatabaseUrl}`);
+  }
   process.exit(1);
 });
 

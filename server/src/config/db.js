@@ -6,12 +6,22 @@ const config = require('./env');
 let pool = null;
 
 function createPool(connectionString = config.databaseUrl, useSsl = config.databaseSsl) {
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is required');
+  }
+
   const isLocal =
-    connectionString.includes('127.0.0.1') || connectionString.includes('localhost');
+    connectionString.includes('127.0.0.1') ||
+    connectionString.includes('localhost') ||
+    connectionString.includes('::1');
+  const sslModeRequired =
+    /[?&]sslmode=(require|verify-full|verify-ca)/i.test(connectionString);
 
   return new Pool({
     connectionString,
-    ssl: useSsl && !isLocal ? { rejectUnauthorized: false } : false,
+    ssl: (useSsl || sslModeRequired) && !isLocal
+      ? { rejectUnauthorized: false }
+      : false,
     max: 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,
