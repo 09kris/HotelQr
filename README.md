@@ -5,7 +5,7 @@ A multi-tenant SaaS platform for hotels and restaurants built with **Node.js, Ex
 ## Architecture & Tech Stack
 - **Backend**: Node.js + Express.js (`/server/src`)
 - **Database**: Supabase PostgreSQL (`pg` + `server/src/db/schema.sql`)
-- **Frontend**: EJS Server-Rendered Templates + Tailwind CSS + Vanilla JS (`/views`, `/public`)
+- **Frontend**: EJS Server-Rendered Templates + Tailwind CSS + Vanilla JS (`/views`, `/public`), plus an Android/iOS Flutter client (`/mobile`)
   1. **Customer Menu & Live Order Status** (`/menu/:hotelId/:tableId`)
   2. **Hotel Admin & Staff Dashboard** (`/admin/login`, `/admin/orders`, `/admin/menu`, `/admin/tables`, etc.)
   3. **Super Admin Platform Console** (`/superadmin/login`, `/superadmin/dashboard`, `/superadmin/hotels`)
@@ -54,6 +54,23 @@ A multi-tenant SaaS platform for hotels and restaurants built with **Node.js, Ex
    ```bash
    npm --prefix server test
    ```
+
+## Flutter Mobile App
+
+The Flutter app in `mobile/` connects to the same deployed API at
+`https://hotelqr.onrender.com/api`. It includes hotel admin/staff sign-in,
+order management, menu availability and editing, table QR codes, hotel
+registration, and a guest menu/order-tracking flow with QR scanning.
+
+Run it with Flutter installed:
+
+```bash
+cd mobile
+flutter pub get
+flutter run
+```
+
+The API base URL is defined in `mobile/lib/api/api_client.dart`.
 
 ## Deploy to Render
 
