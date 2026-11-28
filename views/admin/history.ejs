@@ -1,0 +1,97 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Order History</h1>
+      <p class="text-sm text-slate-500">Filter past orders and totals for your hotel</p>
+    </div>
+    <form id="history-filter-form" class="flex flex-wrap items-center gap-2">
+      <input id="hist-from" type="date" class="px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl" />
+      <input id="hist-to" type="date" class="px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl" />
+      <select id="hist-status" class="px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl">
+        <option value="">All Statuses</option>
+        <option value="Placed">Placed</option>
+        <option value="Preparing">Preparing</option>
+        <option value="Served">Served</option>
+        <option value="Completed">Completed</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Filter</button>
+    </form>
+  </div>
+
+  <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between text-sm">
+      <span id="hist-count" class="font-semibold text-slate-700">0 orders</span>
+      <span id="hist-sum" class="font-display font-bold text-emerald-700">Total: ₹0.00</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-6 py-3">Order</th>
+            <th class="px-6 py-3">Table</th>
+            <th class="px-6 py-3">Items</th>
+            <th class="px-6 py-3">Status</th>
+            <th class="px-6 py-3">Amount</th>
+            <th class="px-6 py-3">Created</th>
+          </tr>
+        </thead>
+        <tbody id="hist-tbody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<%- include('../partials/admin-shell-end') %>
+<script>
+  (function () {
+    const { apiFetch, showToast, escapeHtml, statusBadgeHtml } = window.HotelQR;
+
+    async function loadHistory() {
+      const params = new URLSearchParams();
+      const from = document.getElementById('hist-from').value;
+      const to = document.getElementById('hist-to').value;
+      const status = document.getElementById('hist-status').value;
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      if (status) params.set('status', status);
+
+      try {
+        const { orders } = await apiFetch(`/orders?${params.toString()}`);
+        document.getElementById('hist-count').textContent = `${orders.length} orders`;
+        const sum = orders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+        document.getElementById('hist-sum').textContent = `Total: ₹${sum.toFixed(2)}`;
+
+        const tbody = document.getElementById('hist-tbody');
+        if (!orders.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">No matching orders found.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = orders
+          .map(
+            (o) => `
+            <tr class="hover:bg-slate-50">
+              <td class="px-6 py-3.5 font-bold text-slate-900">${escapeHtml(o.orderNumber)}</td>
+              <td class="px-6 py-3.5 text-slate-700">${escapeHtml(o.tableLabel)}</td>
+              <td class="px-6 py-3.5 text-xs text-slate-600">${(o.items || []).map((i) => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}</td>
+              <td class="px-6 py-3.5">${statusBadgeHtml(o.status)}</td>
+              <td class="px-6 py-3.5 font-semibold text-slate-900">₹${Number(o.totalAmount).toFixed(2)}</td>
+              <td class="px-6 py-3.5 text-xs text-slate-500">${new Date(o.createdAt).toLocaleString()}</td>
+            </tr>`
+          )
+          .join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    document.getElementById('history-filter-form').onsubmit = (e) => {
+      e.preventDefault();
+      loadHistory();
+    };
+
+    window.HotelAdminAuth.ready.then((s) => s && loadHistory());
+  })();
+</script>
+</body>
+</html>
+

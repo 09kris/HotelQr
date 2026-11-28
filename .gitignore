@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Environment variables (NEVER commit secrets)
+.env
+server/.env
+
+# Uploaded files (local dev storage)
+server/uploads/
+uploads/
+
+# QR code images generated at runtime
+server/public/qr/
+public/qr/
+
+# Logs
+*.log
+npm-debug.log*
+logs/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Build artifacts
+dist/
+build/
+client/dist/

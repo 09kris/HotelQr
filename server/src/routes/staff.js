@@ -1,0 +1,129 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const { z } = require('zod');
+const { getPool } = require('../config/db');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireTenantScope } = require('../middleware/tenantScope');
+const { tenantQuery, mapUser } = require('../utils/tenantRepo');
+const { assertValidUuid } = require('../utils/validate');
+
+const router = express.Router();
+
+router.use(requireAuth, requireTenantScope, requireRole('admin'));
+
+const createStaffSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email(),
+  password: z.string().min(6).max(100),
+  role: z.enum(['admin', 'staff']).default('staff'),
+});
+
+const updateStaffSchema = z.object({
+  role: z.enum(['admin', 'staff']).optional(),
+  isActive: z.boolean().optional(),
+  name: z.string().trim().min(2).max(100).optional(),
+});
+
+// GET /api/staff — list hotel staff scoped to req.hotelId
+router.get('/', async (req, res, next) => {
+  try {
+    const { rows } = await tenantQuery(
+      req.hotelId,
+      `SELECT id, hotel_id, name, email, role, is_active, created_at
+       FROM users
+       WHERE hotel_id = $1
+       ORDER BY created_at DESC`
+    );
+    return res.json({ staff: rows.map(mapUser) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/staff — create staff/admin scoped to req.hotelId
+router.post('/', async (req, res, next) => {
+  try {
+    const data = createStaffSchema.parse(req.body);
+    const email = data.email.toLowerCase();
+
+    const existing = await getPool().query('SELECT id FROM users WHERE email = $1 LIMIT 1', [
+      email,
+    ]);
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'Email already in use' });
+    }
+
+    const passwordHash = await bcrypt.hash(data.password, 10);
+    const { rows } = await tenantQuery(
+      req.hotelId,
+      `INSERT INTO users (hotel_id, name, email, password_hash, role, is_active)
+       VALUES ($1, $2, $3, $4, $5, TRUE)
+       RETURNING id, hotel_id, name, email, role, is_active, created_at`,
+      [data.name, email, passwordHash, data.role]
+    );
+
+    return res.status(201).json({ member: mapUser(rows[0]) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// PATCH /api/staff/:id
+router.patch('/:id', async (req, res, next) => {
+  try {
+    assertValidUuid(req.params.id, 'staffId');
+    const data = updateStaffSchema.parse(req.body);
+
+    const existingRes = await tenantQuery(
+      req.hotelId,
+      'SELECT * FROM users WHERE hotel_id = $1 AND id = $2 LIMIT 1',
+      [req.params.id]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+
+    const { rows } = await tenantQuery(
+      req.hotelId,
+      `UPDATE users
+       SET name = $2, role = $3, is_active = $4, updated_at = NOW()
+       WHERE hotel_id = $1 AND id = $5
+       RETURNING id, hotel_id, name, email, role, is_active, created_at`,
+      [
+        data.name ?? existing.name,
+        data.role ?? existing.role,
+        data.isActive ?? existing.is_active,
+        req.params.id,
+      ]
+    );
+    return res.json({ member: mapUser(rows[0]) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// DELETE /api/staff/:id
+router.delete('/:id', async (req, res, next) => {
+  try {
+    assertValidUuid(req.params.id, 'staffId');
+    if (String(req.params.id) === String(req.user.userId)) {
+      return res.status(400).json({ error: 'You cannot delete your own account' });
+    }
+
+    const { rows } = await tenantQuery(
+      req.hotelId,
+      'DELETE FROM users WHERE hotel_id = $1 AND id = $2 RETURNING id',
+      [req.params.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+    return res.json({ message: 'Staff member removed' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+module.exports = router;
+

@@ -1,0 +1,132 @@
+<%- include('../partials/head', { title }) %>
+<div id="customer-root" data-hotel-id="<%= hotelId %>" data-table-id="<%= tableId %>" class="min-h-screen bg-slate-50 pb-28">
+  <!-- Loading State -->
+  <div id="menu-loading" class="min-h-screen flex flex-col items-center justify-center gap-3 text-slate-500">
+    <div class="w-8 h-8 border-4 border-slate-200 border-t-emerald-600 rounded-full animate-spin"></div>
+    <p class="text-sm font-medium">Loading digital menu...</p>
+  </div>
+
+  <!-- Error / Suspended State -->
+  <div id="menu-error" class="hidden min-h-screen items-center justify-center p-6">
+    <div class="max-w-sm w-full bg-white rounded-3xl shadow-sm border border-slate-200 p-7 text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center font-bold text-xl">!</div>
+      <h1 id="error-hotel-name" class="mt-4 text-xl font-bold font-display text-slate-900">Menu Unavailable</h1>
+      <p id="error-message" class="mt-2 text-sm text-slate-600 leading-relaxed"></p>
+      <p class="mt-4 text-xs text-slate-400">Please ask your server for assistance or scan a valid table QR code.</p>
+    </div>
+  </div>
+
+  <!-- Active Menu Shell -->
+  <div id="menu-shell" class="hidden">
+    <!-- View-Only Banner (shown when no tableId or ordering disabled) -->
+    <div id="view-only-banner" class="hidden bg-indigo-50 border-b border-indigo-200 text-indigo-800 text-xs font-semibold text-center py-2 px-4 tracking-wide">
+      📋 Browse our menu &mdash; orders are placed at the counter
+    </div>
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="hotel-logo-box" class="w-11 h-11 rounded-xl bg-emerald-600 text-white font-display font-bold text-lg flex items-center justify-center shrink-0 overflow-hidden">H</div>
+          <div class="min-w-0">
+            <h1 id="hotel-name" class="font-display font-bold text-base sm:text-lg text-slate-900 truncate"></h1>
+            <p id="hotel-address" class="text-xs text-slate-500 truncate"></p>
+          </div>
+        </div>
+        <span id="table-label-badge" class="shrink-0 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold"></span>
+      </div>
+
+      <div class="max-w-2xl mx-auto px-4 pb-3 space-y-2.5">
+        <input
+          id="menu-search"
+          type="search"
+          placeholder="Search dishes, drinks..."
+          class="w-full px-4 py-2.5 text-sm bg-slate-100 border border-transparent focus:bg-white focus:border-emerald-500 rounded-xl outline-none transition"
+        />
+
+        <div id="diet-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <button type="button" data-diet="ALL" class="diet-btn px-3 py-1.5 rounded-full text-xs font-semibold border bg-slate-900 text-white border-slate-900 shrink-0">All Items</button>
+          <button type="button" data-diet="VEG" class="diet-btn px-3 py-1.5 rounded-full text-xs font-semibold border bg-white text-slate-600 border-slate-200 shrink-0">Veg Only</button>
+          <button type="button" data-diet="NONVEG" class="diet-btn px-3 py-1.5 rounded-full text-xs font-semibold border bg-white text-slate-600 border-slate-200 shrink-0">Non-Veg</button>
+        </div>
+
+        <div id="category-tabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar"></div>
+      </div>
+    </header>
+
+    <main id="menu-items-list" class="max-w-2xl mx-auto px-4 pt-4 space-y-3"></main>
+  </div>
+
+  <!-- Sticky Bottom Cart Bar -->
+  <div id="sticky-cart-bar" class="hidden fixed bottom-0 inset-x-0 z-30 p-3 bg-gradient-to-t from-slate-50 via-slate-50/90 to-transparent">
+    <div class="max-w-2xl mx-auto">
+      <button id="open-cart-btn" type="button" class="w-full flex items-center justify-between px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/25 transition">
+        <span id="sticky-cart-text" class="font-semibold text-sm sm:text-base"></span>
+        <span class="text-xs font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-lg">Review &rarr;</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Item Detail / Variants Modal -->
+  <div id="item-modal" class="hidden fixed inset-0 z-50 items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="relative">
+        <div id="modal-image-wrap" class="w-full h-44 bg-slate-100 flex items-center justify-center text-slate-400"></div>
+        <button id="close-item-modal" type="button" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 text-slate-800 shadow font-bold">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="modal-veg-badge"></span>
+            <h2 id="modal-item-name" class="text-xl font-bold font-display text-slate-900"></h2>
+          </div>
+          <p id="modal-item-desc" class="mt-1.5 text-sm text-slate-600"></p>
+        </div>
+        <div id="modal-variants-container" class="space-y-4"></div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Special Instructions (optional)</label>
+          <textarea id="modal-notes" rows="2" placeholder="e.g., Less spicy, no onions..." class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-emerald-500 outline-none"></textarea>
+        </div>
+      </div>
+      <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-2 py-1">
+          <button id="modal-qty-minus" type="button" class="w-8 h-8 font-bold text-slate-700">-</button>
+          <span id="modal-qty" class="w-6 text-center font-bold text-sm">1</span>
+          <button id="modal-qty-plus" type="button" class="w-8 h-8 font-bold text-slate-700">+</button>
+        </div>
+        <button id="modal-add-btn" type="button" class="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart Review Drawer -->
+  <div id="cart-modal" class="hidden fixed inset-0 z-50 items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="font-display font-bold text-lg text-slate-900">Review Your Order</h2>
+          <p id="cart-subtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button id="close-cart-modal" type="button" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+      <div id="cart-items-container" class="p-5 overflow-y-auto space-y-3"></div>
+      <div class="px-5 pb-3">
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900">
+          <strong>Pay at Counter:</strong> No online payment needed. Pay at the counter or with your server after dining.
+        </div>
+      </div>
+      <div class="p-5 border-t border-slate-200 bg-slate-50 space-y-3">
+        <div class="flex items-center justify-between text-base font-bold text-slate-900">
+          <span>Order Total</span>
+          <span id="cart-total-amount" class="font-display text-xl"></span>
+        </div>
+        <button id="place-order-btn" type="button" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base shadow-lg shadow-emerald-600/20 transition">
+          Place Order
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/public/js/common.js"></script>
+<script src="/public/js/customer-menu.js"></script>
+</body>
+</html>
+

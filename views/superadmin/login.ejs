@@ -1,0 +1,55 @@
+<%- include('../partials/head', { title }) %>
+<div class="min-h-screen bg-indigo-950 flex items-center justify-center p-4">
+  <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl p-8">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-display font-extrabold flex items-center justify-center">SA</div>
+      <div>
+        <h1 class="font-display font-bold text-xl text-slate-900">Super Admin Console</h1>
+        <p class="text-xs text-slate-500">Platform owner authentication</p>
+      </div>
+    </div>
+
+    <form id="super-login-form" class="mt-6 space-y-4">
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Platform Email</label>
+        <input name="email" type="email" required placeholder="superadmin@hotelqr.io" class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-indigo-600 outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Password</label>
+        <input name="password" type="password" required placeholder="••••••••" class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-indigo-600 outline-none" />
+      </div>
+      <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Sign In to Console</button>
+    </form>
+
+    <div class="mt-6 pt-5 border-t border-slate-200 text-center text-xs text-slate-500">
+      Hotel Staff? <a href="/admin/login" class="font-semibold text-emerald-700 hover:underline">Go to Hotel Login &rarr;</a>
+    </div>
+  </div>
+</div>
+<script src="/public/js/common.js"></script>
+<script>
+  document.getElementById('super-login-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const form = new FormData(e.target);
+    try {
+      const data = await window.HotelQR.apiFetch('/auth/login', {
+        method: 'POST',
+        public: true,
+        skipAuthRedirect: true,
+        body: { email: form.get('email'), password: form.get('password') },
+      });
+      if (data.user.role !== 'superadmin') {
+        window.HotelQR.showToast('This account does not have Super Admin access', 'error');
+        return;
+      }
+      window.HotelQR.setToken('superadmin', data.token);
+      window.HotelQR.showToast('Signed in to Platform Console', 'success');
+      window.location.href = '/superadmin/dashboard';
+    } catch (err) {
+      window.HotelQR.showToast(err.message || 'Login failed', 'error');
+    }
+  };
+</script>
+</body>
+</html>
+

@@ -1,0 +1,122 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div>
+    <h1 class="font-display font-extrabold text-2xl text-slate-900">Staff Management</h1>
+    <p class="text-sm text-slate-500">Add kitchen/waiter staff accounts scoped to your hotel</p>
+  </div>
+
+  <div class="grid lg:grid-cols-3 gap-6">
+    <form id="add-staff-form" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 h-fit">
+      <h2 class="font-display font-bold text-lg text-slate-900">Add Team Member</h2>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Full Name</label>
+        <input name="name" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Email</label>
+        <input name="email" type="email" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password</label>
+        <input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Role</label>
+        <select name="role" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none">
+          <option value="staff">Staff / Waiter (Orders Only)</option>
+          <option value="admin">Hotel Admin (Full Access)</option>
+        </select>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Create Account</button>
+    </form>
+
+    <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6">
+      <h2 class="font-display font-bold text-lg text-slate-900 mb-4">Team Accounts</h2>
+      <div id="staff-list" class="divide-y divide-slate-100 text-sm">Loading...</div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/admin-shell-end') %>
+<script>
+  (function () {
+    const { apiFetch, showToast, confirmAction, escapeHtml } = window.HotelQR;
+
+    async function loadStaff() {
+      try {
+        const { staff } = await apiFetch('/staff');
+        const list = document.getElementById('staff-list');
+        if (!staff.length) {
+          list.innerHTML = '<p class="py-6 text-slate-400">No staff members found.</p>';
+          return;
+        }
+        list.innerHTML = staff
+          .map(
+            (m) => `
+            <div class="py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="font-semibold text-slate-900">${escapeHtml(m.name)} <span class="ml-1.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase">${escapeHtml(m.role)}</span></p>
+                <p class="text-xs text-slate-500">${escapeHtml(m.email)}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" data-toggle-staff="${escapeHtml(m._id)}" data-active="${m.isActive}" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${m.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">${m.isActive ? 'Active' : 'Disabled'}</button>
+                <button type="button" data-del-staff="${escapeHtml(m._id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Remove</button>
+              </div>
+            </div>`
+          )
+          .join('');
+
+        list.querySelectorAll('[data-toggle-staff]').forEach((btn) => {
+          btn.onclick = async () => {
+            const active = btn.dataset.active === 'true';
+            try {
+              await apiFetch(`/staff/${btn.dataset.toggleStaff}`, {
+                method: 'PATCH',
+                body: { isActive: !active },
+              });
+              loadStaff();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          };
+        });
+
+        list.querySelectorAll('[data-del-staff]').forEach((btn) => {
+          btn.onclick = async () => {
+            const ok = await confirmAction({
+              title: 'Remove Staff Member',
+              message: 'This user will immediately lose access to your hotel portal.',
+            });
+            if (!ok) return;
+            try {
+              await apiFetch(`/staff/${btn.dataset.delStaff}`, { method: 'DELETE' });
+              showToast('Staff removed', 'success');
+              loadStaff();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          };
+        });
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    document.getElementById('add-staff-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await apiFetch('/staff', { method: 'POST', body: Object.fromEntries(fd.entries()) });
+        e.target.reset();
+        showToast('Team member created', 'success');
+        loadStaff();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+
+    window.HotelAdminAuth.ready.then((s) => s && loadStaff());
+  })();
+</script>
+</body>
+</html>
+

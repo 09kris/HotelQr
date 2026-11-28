@@ -1,0 +1,73 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Hotel Dashboard</h1>
+      <p class="text-sm text-slate-500">Daily performance snapshot scoped strictly to your property</p>
+    </div>
+    <a href="/admin/orders" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">Open Live Orders &rarr;</a>
+  </div>
+
+  <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Today's Orders</p>
+      <p id="stat-today-orders" class="mt-2 font-display font-extrabold text-3xl text-slate-900">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Today's Revenue</p>
+      <p id="stat-today-revenue" class="mt-2 font-display font-extrabold text-3xl text-emerald-700">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Tables</p>
+      <p id="stat-active-tables" class="mt-2 font-display font-extrabold text-3xl text-slate-900">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Open Orders</p>
+      <p id="stat-active-orders" class="mt-2 font-display font-extrabold text-3xl text-amber-600">—</p>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-3xl border border-slate-200 p-6">
+    <h2 class="font-display font-bold text-lg text-slate-900">Best-Selling Items (Last 30 Days)</h2>
+    <div id="best-sellers-list" class="mt-4 divide-y divide-slate-100 text-sm text-slate-600">Loading...</div>
+  </div>
+</div>
+<%- include('../partials/admin-shell-end') %>
+<script>
+  window.HotelAdminAuth.ready.then(async (session) => {
+    if (!session) return;
+    try {
+      const { analytics } = await window.HotelQR.apiFetch('/orders/analytics');
+      document.getElementById('stat-today-orders').textContent = analytics.todayOrders;
+      document.getElementById('stat-today-revenue').textContent = `₹${Number(analytics.todayRevenue).toFixed(0)}`;
+      document.getElementById('stat-active-tables').textContent = analytics.activeTables;
+      document.getElementById('stat-active-orders').textContent = analytics.activeOrders;
+
+      const list = document.getElementById('best-sellers-list');
+      if (!analytics.bestSellers?.length) {
+        list.innerHTML = '<p class="py-4 text-slate-400">No orders recorded yet.</p>';
+      } else {
+        list.innerHTML = analytics.bestSellers
+          .map(
+            (b, idx) => `
+            <div class="py-3 flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center">#${idx + 1}</span>
+                <span class="font-semibold text-slate-900">${window.HotelQR.escapeHtml(b.name)}</span>
+              </div>
+              <div class="text-right">
+                <span class="font-bold text-slate-900">${b.qty} sold</span>
+                <span class="text-xs text-slate-500 ml-2">₹${Number(b.revenue).toFixed(0)}</span>
+              </div>
+            </div>`
+          )
+          .join('');
+      }
+    } catch (err) {
+      window.HotelQR.showToast(err.message || 'Could not load analytics', 'error');
+    }
+  });
+</script>
+</body>
+</html>
+

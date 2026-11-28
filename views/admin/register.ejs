@@ -1,0 +1,71 @@
+<%- include('../partials/head', { title }) %>
+<div class="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+  <div class="max-w-lg w-full bg-white rounded-3xl shadow-sm border border-slate-200 p-8">
+    <h1 class="font-display font-bold text-2xl text-slate-900">Register Your Hotel</h1>
+    <p class="mt-1 text-sm text-slate-500">Create your property account. Super Admin approval activates your digital menu.</p>
+
+    <form id="hotel-register-form" class="mt-6 space-y-4">
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Hotel / Restaurant Name *</label>
+          <input name="hotelName" required class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Address</label>
+          <input name="address" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Contact Phone</label>
+          <input name="contactPhone" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Admin Full Name *</label>
+          <input name="adminName" required class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Admin Email *</label>
+          <input name="email" type="email" required class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password (min 6) *</label>
+          <input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+        </div>
+      </div>
+
+      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
+        Submit Hotel Application
+      </button>
+    </form>
+
+    <div id="register-success" class="hidden mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900"></div>
+
+    <div class="mt-5 text-center text-xs text-slate-600">
+      Already approved? <a href="/admin/login" class="font-semibold text-emerald-700 hover:underline">Sign in here</a>
+    </div>
+  </div>
+</div>
+<script src="/public/js/common.js"></script>
+<script>
+  document.getElementById('hotel-register-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const form = new FormData(e.target);
+    try {
+      const data = await window.HotelQR.apiFetch('/auth/register', {
+        method: 'POST',
+        public: true,
+        skipAuthRedirect: true,
+        body: Object.fromEntries(form.entries()),
+      });
+      const box = document.getElementById('register-success');
+      box.classList.remove('hidden');
+      box.textContent = data.message;
+      e.target.reset();
+      window.HotelQR.showToast('Hotel signup submitted!', 'success');
+    } catch (err) {
+      window.HotelQR.showToast(err.message || 'Registration failed', 'error');
+    }
+  };
+</script>
+</body>
+</html>
+

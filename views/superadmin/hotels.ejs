@@ -1,0 +1,174 @@
+<%- include('../partials/superadmin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Hotels Directory</h1>
+      <p class="text-sm text-slate-500">Approve signups, activate or suspend hotels (menu &amp; order details remain isolated)</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="sa-search" type="search" placeholder="Search hotels..." class="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl outline-none focus:border-indigo-600" />
+      <select id="sa-status-filter" class="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl outline-none">
+        <option value="">All Statuses</option>
+        <option value="pending">Pending</option>
+        <option value="active">Active</option>
+        <option value="suspended">Suspended</option>
+        <option value="rejected">Rejected</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-6 py-3">Hotel</th>
+            <th class="px-6 py-3">Contact</th>
+            <th class="px-6 py-3">Status</th>
+            <th class="px-6 py-3">Tables</th>
+            <th class="px-6 py-3">Total Orders</th>
+            <th class="px-6 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="sa-hotels-tbody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Hotel Detail Modal (status & aggregate counts only) -->
+<div id="sa-detail-modal" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+    <div class="flex items-start justify-between">
+      <div>
+        <h2 id="sa-det-name" class="font-display font-bold text-xl text-slate-900"></h2>
+        <p id="sa-det-address" class="text-xs text-slate-500 mt-0.5"></p>
+      </div>
+      <button id="sa-det-close" type="button" class="text-slate-400 hover:text-slate-800 font-bold text-xl">&times;</button>
+    </div>
+    <div id="sa-det-body" class="text-sm text-slate-600 space-y-2 border-y border-slate-100 py-4"></div>
+    <div id="sa-det-actions" class="flex flex-wrap gap-2"></div>
+  </div>
+</div>
+
+<%- include('../partials/superadmin-shell-end') %>
+<script src="/public/js/superadmin-auth.js"></script>
+<script>
+  (function () {
+    const { apiFetch, showToast, escapeHtml, statusBadgeHtml } = window.HotelQR;
+    let hotels = [];
+
+    async function loadHotels() {
+      const params = new URLSearchParams();
+      const s = document.getElementById('sa-search').value.trim();
+      const st = document.getElementById('sa-status-filter').value;
+      if (s) params.set('search', s);
+      if (st) params.set('status', st);
+
+      try {
+        const data = await apiFetch(`/admin/hotels?${params.toString()}`, { scope: 'superadmin' });
+        hotels = data.hotels || [];
+        renderHotels();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function setHotelStatus(id, status) {
+      try {
+        await apiFetch(`/admin/hotels/${id}/status`, {
+          method: 'PATCH',
+          scope: 'superadmin',
+          body: { status },
+        });
+        showToast(`Hotel marked ${status}`, 'success');
+        document.getElementById('sa-detail-modal').classList.add('hidden');
+        document.getElementById('sa-detail-modal').classList.remove('flex');
+        loadHotels();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openDetail(hotel) {
+      document.getElementById('sa-det-name').textContent = hotel.name;
+      document.getElementById('sa-det-address').textContent = hotel.address || 'No address provided';
+      document.getElementById('sa-det-body').innerHTML = `
+        <div class="flex justify-between"><span>Status</span>${statusBadgeHtml(hotel.status)}</div>
+        <div class="flex justify-between"><span>Email</span><span class="font-medium text-slate-900">${escapeHtml(hotel.contactInfo?.email || '—')}</span></div>
+        <div class="flex justify-between"><span>Phone</span><span class="font-medium text-slate-900">${escapeHtml(hotel.contactInfo?.phone || '—')}</span></div>
+        <div class="flex justify-between"><span>Tables Configured</span><span class="font-bold text-slate-900">${hotel.tableCount}</span></div>
+        <div class="flex justify-between"><span>Aggregate Orders</span><span class="font-bold text-indigo-700">${hotel.orderCount}</span></div>
+      `;
+
+      const actions = [];
+      if (hotel.status === 'pending') {
+        actions.push(`<button data-set-st="active" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Approve &amp; Activate</button>`);
+        actions.push(`<button data-set-st="rejected" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Reject</button>`);
+      } else if (hotel.status === 'active') {
+        actions.push(`<button data-set-st="suspended" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Suspend Hotel</button>`);
+      } else {
+        actions.push(`<button data-set-st="active" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Activate Hotel</button>`);
+      }
+
+      const actBox = document.getElementById('sa-det-actions');
+      actBox.innerHTML = actions.join('');
+      actBox.querySelectorAll('[data-set-st]').forEach((btn) => {
+        btn.onclick = () => setHotelStatus(hotel._id, btn.dataset.setSt);
+      });
+
+      const modal = document.getElementById('sa-detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function renderHotels() {
+      const tbody = document.getElementById('sa-hotels-tbody');
+      if (!hotels.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">No hotels found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = hotels
+        .map(
+          (h) => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-6 py-4">
+              <div class="font-bold text-slate-900">${escapeHtml(h.name)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(h.address || '')}</div>
+            </td>
+            <td class="px-6 py-4 text-xs text-slate-600">
+              <div>${escapeHtml(h.contactInfo?.email || '—')}</div>
+              <div>${escapeHtml(h.contactInfo?.phone || '')}</div>
+            </td>
+            <td class="px-6 py-4">${statusBadgeHtml(h.status)}</td>
+            <td class="px-6 py-4 font-semibold">${h.tableCount}</td>
+            <td class="px-6 py-4 font-semibold text-indigo-700">${h.orderCount}</td>
+            <td class="px-6 py-4 text-right space-x-2">
+              <button type="button" data-view-hotel="${escapeHtml(h._id)}" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Manage</button>
+            </td>
+          </tr>`
+        )
+        .join('');
+
+      tbody.querySelectorAll('[data-view-hotel]').forEach((btn) => {
+        btn.onclick = () => {
+          const hotel = hotels.find((x) => x._id === btn.dataset.viewHotel);
+          if (hotel) openDetail(hotel);
+        };
+      });
+    }
+
+    document.getElementById('sa-search').oninput = loadHotels;
+    document.getElementById('sa-status-filter').onchange = loadHotels;
+    document.getElementById('sa-det-close').onclick = () => {
+      document.getElementById('sa-detail-modal').classList.add('hidden');
+      document.getElementById('sa-detail-modal').classList.remove('flex');
+    };
+
+    window.SuperAdminAuth.ready.then((s) => s && loadHotels());
+  })();
+</script>
+</body>
+</html>
+

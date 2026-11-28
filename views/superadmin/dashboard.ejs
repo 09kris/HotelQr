@@ -1,0 +1,77 @@
+<%- include('../partials/superadmin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Platform Overview</h1>
+      <p class="text-sm text-slate-500">Aggregate metrics across all onboarded properties</p>
+    </div>
+    <a href="/superadmin/hotels" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">Manage Hotels &rarr;</a>
+  </div>
+
+  <div class="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Hotels</p>
+      <p id="sa-total-hotels" class="mt-2 font-display font-extrabold text-3xl text-slate-900">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Active</p>
+      <p id="sa-active-hotels" class="mt-2 font-display font-extrabold text-3xl text-emerald-600">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Pending Approval</p>
+      <p id="sa-pending-hotels" class="mt-2 font-display font-extrabold text-3xl text-amber-600">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Suspended</p>
+      <p id="sa-suspended-hotels" class="mt-2 font-display font-extrabold text-3xl text-rose-600">—</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Platform Orders</p>
+      <p id="sa-total-orders" class="mt-2 font-display font-extrabold text-3xl text-indigo-700">—</p>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-3xl border border-slate-200 p-6">
+    <h2 class="font-display font-bold text-lg text-slate-900">Hotel Onboarding Growth (Last 30 Days)</h2>
+    <div id="growth-chart" class="mt-6 flex items-end gap-3 h-44 border-b border-slate-200 pb-2 px-2"></div>
+  </div>
+</div>
+<%- include('../partials/superadmin-shell-end') %>
+<script src="/public/js/superadmin-auth.js"></script>
+<script>
+  window.SuperAdminAuth.ready.then(async (session) => {
+    if (!session) return;
+    try {
+      const { stats } = await window.HotelQR.apiFetch('/admin/stats', { scope: 'superadmin' });
+      document.getElementById('sa-total-hotels').textContent = stats.totalHotels;
+      document.getElementById('sa-active-hotels').textContent = stats.activeHotels;
+      document.getElementById('sa-pending-hotels').textContent = stats.pendingHotels;
+      document.getElementById('sa-suspended-hotels').textContent = stats.suspendedHotels;
+      document.getElementById('sa-total-orders').textContent = stats.totalOrders;
+
+      const chart = document.getElementById('growth-chart');
+      const series = stats.growthSeries || [];
+      if (!series.length) {
+        chart.innerHTML = '<p class="text-sm text-slate-400 m-auto">No recent signups in the last 30 days.</p>';
+        return;
+      }
+      const maxVal = Math.max(...series.map((s) => s.count), 1);
+      chart.innerHTML = series
+        .map((pt) => {
+          const pct = Math.max(15, Math.round((pt.count / maxVal) * 100));
+          return `
+            <div class="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-[36px]">
+              <span class="text-xs font-bold text-indigo-700">${pt.count}</span>
+              <div style="height: ${pct}%" class="w-full max-w-[44px] rounded-t-xl bg-indigo-600/85"></div>
+              <span class="text-[10px] text-slate-500">${pt.date.slice(5)}</span>
+            </div>`;
+        })
+        .join('');
+    } catch (err) {
+      window.HotelQR.showToast(err.message || 'Failed to load stats', 'error');
+    }
+  });
+</script>
+</body>
+</html>
+

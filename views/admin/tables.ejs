@@ -1,0 +1,38 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Tables &amp; QR Codes</h1>
+      <p class="text-sm text-slate-500">Create tables/rooms and download printable PNG or PDF QR codes</p>
+    </div>
+    <form id="create-table-form" class="flex gap-2">
+      <input id="new-table-label" required placeholder="e.g. Table 5 or Room 204" class="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:border-emerald-600 outline-none" />
+      <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">+ Add Table</button>
+    </form>
+  </div>
+
+  <div id="tables-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <p class="text-sm text-slate-500">Loading tables...</p>
+  </div>
+</div>
+
+<!-- QR Code Preview Modal -->
+<div id="qr-modal" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-200">
+    <h2 id="qr-modal-label" class="font-display font-extrabold text-xl text-slate-900"></h2>
+    <p class="text-xs text-slate-500 mt-1">Guests scan to open your digital menu</p>
+    <img id="qr-modal-img" src="" alt="QR Code" class="w-56 h-56 mx-auto my-4 border border-slate-200 rounded-2xl p-2" />
+    <a id="qr-modal-link" href="#" target="_blank" class="block text-xs text-emerald-700 hover:underline break-all mb-4"></a>
+    <div class="flex gap-2">
+      <button id="qr-download-png" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Download PNG</button>
+      <button id="qr-download-pdf" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Download PDF</button>
+    </div>
+    <button id="close-qr-modal" type="button" class="mt-3 w-full py-2 text-xs font-semibold text-slate-500">Close</button>
+  </div>
+</div>
+
+<%- include('../partials/admin-shell-end') %>
+<script src="/public/js/admin-tables.js"></script>
+</body>
+</html>
+

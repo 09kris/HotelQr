@@ -1,0 +1,38 @@
+/* Custom utility styles across Customer, Hotel Admin, and Super Admin panels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.veg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 2px solid #059669;
+  flex-shrink: 0;
+}
+.veg-badge > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: #059669;
+}
+.veg-badge.nonveg {
+  border-color: #e11d48;
+}
+.veg-badge.nonveg > span {
+  background-color: #e11d48;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+

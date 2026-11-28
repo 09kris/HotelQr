@@ -1,0 +1,96 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="max-w-2xl space-y-6">
+  <div>
+    <h1 class="font-display font-extrabold text-2xl text-slate-900">Hotel Settings</h1>
+    <p class="text-sm text-slate-500">Update your hotel profile, address, contact info &amp; logo</p>
+  </div>
+
+  <form id="hotel-settings-form" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
+    <div>
+      <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Hotel Name</label>
+      <input id="set-name" required class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none focus:border-emerald-600" />
+    </div>
+    <div>
+      <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Address</label>
+      <input id="set-address" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none focus:border-emerald-600" />
+    </div>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Contact Email</label>
+        <input id="set-email" type="email" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Contact Phone</label>
+        <input id="set-phone" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none" />
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Hotel Logo (upload)</label>
+      <input id="set-logo-file" type="file" accept="image/*" class="text-xs" />
+      <img id="set-logo-preview" src="" alt="" class="hidden mt-3 w-20 h-20 rounded-xl object-cover border border-slate-200" />
+    </div>
+    <!-- Online Ordering Toggle -->
+    <div class="flex items-center gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+      <input id="set-ordering-enabled" type="checkbox" class="w-5 h-5 accent-emerald-600 cursor-pointer" />
+      <div>
+        <label for="set-ordering-enabled" class="font-semibold text-sm text-slate-900 cursor-pointer">Enable Online Ordering</label>
+        <p class="text-xs text-slate-500 mt-0.5">When off, guests can browse the menu but cannot place orders (view-only mode)</p>
+      </div>
+    </div>
+
+    <button type="submit" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Save Changes</button>
+  </form>
+</div>
+<%- include('../partials/admin-shell-end') %>
+<script>
+  (function () {
+    const { apiFetch, showToast } = window.HotelQR;
+    let hotelId = null;
+
+    window.HotelAdminAuth.ready.then(async (session) => {
+      if (!session?.hotel) return;
+      hotelId = session.hotel._id;
+      const { hotel } = await apiFetch(`/hotels/${hotelId}`);
+      document.getElementById('set-name').value = hotel.name || '';
+      document.getElementById('set-address').value = hotel.address || '';
+      document.getElementById('set-email').value = hotel.contactInfo?.email || '';
+      document.getElementById('set-phone').value = hotel.contactInfo?.phone || '';
+      if (hotel.logo) {
+        const img = document.getElementById('set-logo-preview');
+        img.src = hotel.logo;
+        img.classList.remove('hidden');
+      }
+      document.getElementById('set-ordering-enabled').checked =
+        hotel.orderingEnabled !== false; // default true
+    });
+
+    document.getElementById('hotel-settings-form').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!hotelId) return;
+      const fd = new FormData();
+      fd.append('name', document.getElementById('set-name').value.trim());
+      fd.append('address', document.getElementById('set-address').value.trim());
+      fd.append('contactEmail', document.getElementById('set-email').value.trim());
+      fd.append('contactPhone', document.getElementById('set-phone').value.trim());
+      fd.append('orderingEnabled', document.getElementById('set-ordering-enabled').checked);
+      const file = document.getElementById('set-logo-file').files?.[0];
+      if (file) fd.append('logoFile', file);
+
+      try {
+        const { hotel } = await apiFetch(`/hotels/${hotelId}`, { method: 'PUT', body: fd });
+        document.getElementById('sidebar-hotel-name').textContent = hotel.name;
+        if (hotel.logo) {
+          const img = document.getElementById('set-logo-preview');
+          img.src = hotel.logo;
+          img.classList.remove('hidden');
+        }
+        showToast('Hotel settings saved', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  })();
+</script>
+</body>
+</html>
+
