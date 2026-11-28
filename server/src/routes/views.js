@@ -64,6 +64,9 @@ router.get('/admin/history', (_req, res) =>
 router.get('/admin/staff', (_req, res) =>
   res.render('admin/staff', { title: 'Staff Management — Hotel Admin', activePage: 'staff' })
 );
+router.get('/admin/staff/roles', (_req, res) =>
+  res.render('admin/staff-roles', { title: 'Role Default Permissions — Hotel Admin', activePage: 'staff' })
+);
 router.get('/admin/settings', (_req, res) =>
   res.render('admin/settings', { title: 'Hotel Settings — Hotel Admin', activePage: 'settings' })
 );

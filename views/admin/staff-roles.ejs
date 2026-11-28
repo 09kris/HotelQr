@@ -1,0 +1,91 @@
+<%- include('../partials/admin-shell-start', { title, activePage }) %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="font-display font-extrabold text-2xl text-slate-900">Role Default Permissions</h1>
+      <p class="text-sm text-slate-500">Configure default page access and order status permissions per staff role</p>
+    </div>
+    <div class="flex gap-2">
+      <a href="/admin/staff" class="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50">Team Accounts</a>
+      <a href="/admin/staff/roles" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white">Role Defaults</a>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-3xl border border-slate-200 p-6">
+    <p class="text-xs text-slate-500 mb-6">These defaults are pre-filled when creating a new staff member of that role type. Individual staff permissions can still be overridden per person on the <a href="/admin/staff" class="underline text-slate-700">Team Accounts</a> page.</p>
+    <div id="role-defaults-list" class="space-y-4">Loading...</div>
+  </div>
+</div>
+<%- include('../partials/admin-shell-end') %>
+<script>
+  (function () {
+    const { apiFetch, showToast, escapeHtml } = window.HotelQR;
+    const PAGE_LABELS = {
+      orders: 'Live Orders', billing: 'Billing', dashboard: 'Dashboard',
+      history: 'Order History', menu: 'Menu Mgmt', tables: 'Tables & QR',
+      staff: 'Staff', settings: 'Settings',
+    };
+    const ALL_PAGES = Object.keys(PAGE_LABELS);
+    const STATUS_LABELS = { Preparing: 'Preparing', Ready: 'Ready', Served: 'Served', Completed: 'Completed', Cancelled: 'Cancel Orders' };
+    const ALL_STATUSES = Object.keys(STATUS_LABELS);
+    const ROLE_TYPE_LABELS = { kitchen: 'Kitchen', waiter: 'Waiter', kitchen_waiter: 'Kitchen & Waiter', manager: 'Manager' };
+
+    async function loadRoleDefaults() {
+      try {
+        const { rolePermissions } = await apiFetch('/role-permissions');
+        renderRoleDefaults(rolePermissions);
+      } catch (err) {
+        showToast('Could not load role defaults', 'error');
+      }
+    }
+
+    function renderRoleDefaults(rolePermissions) {
+      const container = document.getElementById('role-defaults-list');
+      container.innerHTML = rolePermissions.map((r) => `
+        <div class="border border-slate-200 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <p class="font-display font-bold text-base text-slate-900">${ROLE_TYPE_LABELS[r.staffType] || r.staffType}</p>
+            <button type="button" data-save-role-default="${escapeHtml(r.staffType)}" class="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold">Save Defaults</button>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-6">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Page Access</p>
+              <div class="grid grid-cols-2 gap-2">
+                ${ALL_PAGES.map((page) => `
+                  <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" data-rd-page data-role="${r.staffType}" value="${page}" ${r.pagePermissions.includes(page) ? 'checked' : ''} class="rounded" />
+                    ${PAGE_LABELS[page]}
+                  </label>`).join('')}
+              </div>
+            </div>
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Order Status Permissions</p>
+              <div class="grid grid-cols-2 gap-2">
+                ${ALL_STATUSES.map((s) => `
+                  <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" data-rd-status data-role="${r.staffType}" value="${s}" ${r.allowedStatuses.includes(s) ? 'checked' : ''} class="rounded" />
+                    ${STATUS_LABELS[s]}
+                  </label>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>`).join('');
+
+      container.querySelectorAll('[data-save-role-default]').forEach((btn) => {
+        btn.onclick = async () => {
+          const staffType = btn.dataset.saveRoleDefault;
+          const pages = [...container.querySelectorAll(`[data-rd-page][data-role="${staffType}"]:checked`)].map((cb) => cb.value);
+          const statuses = [...container.querySelectorAll(`[data-rd-status][data-role="${staffType}"]:checked`)].map((cb) => cb.value);
+          try {
+            await apiFetch('/role-permissions', { method: 'PUT', body: { staffType, pagePermissions: pages, allowedStatuses: statuses } });
+            showToast(`Defaults saved for ${ROLE_TYPE_LABELS[staffType]}`, 'success');
+          } catch (err) { showToast(err.message, 'error'); }
+        };
+      });
+    }
+
+    window.HotelAdminAuth.ready.then((s) => s && loadRoleDefaults());
+  })();
+</script>
+</body>
+</html>
