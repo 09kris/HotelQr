@@ -60,6 +60,7 @@ function mapUser(row) {
     email: row.email,
     role: row.role,
     staffType: row.staff_type || 'kitchen_waiter',
+    pagePermissions: Array.isArray(row.page_permissions) ? row.page_permissions : [],
     isActive: row.is_active,
     createdAt: row.created_at,
   };

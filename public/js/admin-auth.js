@@ -36,6 +36,17 @@
               .querySelectorAll('[data-hide-for-kitchen-waiter]')
               .forEach((el) => el.classList.add('hidden'));
           }
+          // Hide nav links not in pagePermissions
+          const perms = Array.isArray(data.user.pagePermissions) ? data.user.pagePermissions : [];
+          document.querySelectorAll('[data-page]').forEach((el) => {
+            if (!perms.includes(el.dataset.page)) el.classList.add('hidden');
+          });
+          // Redirect if current page is not permitted
+          const currentPage = document.querySelector('[data-active-page]')?.dataset.activePage;
+          if (currentPage && !perms.includes(currentPage)) {
+            const first = perms[0];
+            window.location.href = first ? `/admin/${first}` : '/login';
+          }
         }
         return data;
       } catch {
